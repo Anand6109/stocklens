@@ -1,0 +1,30 @@
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { AuthProvider } from '@/contexts/AuthContext';
+import { WatchlistWidget } from '@/components/watchlist/WatchlistWidget';
+import { HomePage } from '@/pages/HomePage';
+import { LoginPage } from '@/pages/LoginPage';
+import { SignupPage } from '@/pages/SignupPage';
+import { AuthCallbackPage } from '@/pages/AuthCallbackPage';
+import { CompanyPage } from '@/pages/CompanyPage';
+import { SubscriptionPage } from '@/pages/SubscriptionPage';
+
+export function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/signup" element={<SignupPage />} />
+          <Route path="/auth/callback" element={<AuthCallbackPage />} />
+          <Route path="/subscription" element={<SubscriptionPage />} />
+          <Route path="/company" element={<CompanyPage />} />
+          <Route path="/company/:ticker" element={<CompanyPage />} />
+        </Routes>
+
+        {/* Fixed bottom-left widget — only visible when logged in */}
+        <WatchlistWidget />
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}

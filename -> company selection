@@ -1,0 +1,19 @@
+-> company selection
+-> Find events and news about the company
+    -> search company website 
+    -> search google
+    -> upcoming events on nse/ bse
+-> check foreign investment , mutual fund investment
+
+
+{
+    "news": {
+
+    },
+    "events":{
+
+    }
+}
+
+//How LLM works
+//Web scrapping

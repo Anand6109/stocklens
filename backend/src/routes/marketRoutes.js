@@ -1,0 +1,51 @@
+import { Router } from 'express';
+import { researchCompany } from '../services/researchService.js';
+import { fetchLiveFinancialMetrics } from '../services/metricsService.js';
+
+const router = Router();
+
+/**
+ * GET /api/research?name=TCS&ticker=TCS
+ * Fetches live company news and corporate events from Google News RSS.
+ */
+router.get('/api/research', async (req, res) => {
+  const name = String(req.query.name || '').trim();
+  const ticker = String(req.query.ticker || '').trim();
+
+  if (!name) {
+    return res.status(400).json({ error: 'Company name is required' });
+  }
+
+  try {
+    const data = await researchCompany(name, ticker);
+    return res.json(data);
+  } catch (error) {
+    return res.status(502).json({
+      error: 'Public news search is temporarily unavailable',
+      detail: error.message,
+    });
+  }
+});
+
+/**
+ * GET /api/metrics?name=TCS&ticker=TCS
+ * Fetches live stock price, industry, BSE code, and the 9 Screener financial ratios.
+ */
+router.get('/api/metrics', async (req, res) => {
+  const name = String(req.query.name || '').trim();
+  const ticker = String(req.query.ticker || '').trim();
+
+  if (!name && !ticker) {
+    return res.status(400).json({ error: 'Name or ticker required' });
+  }
+
+  try {
+    const data = await fetchLiveFinancialMetrics(name, ticker);
+    return res.json(data);
+  } catch (error) {
+    console.error('Error fetching financial metrics:', error);
+    return res.status(502).json({ error: 'Live metrics unavailable' });
+  }
+});
+
+export default router;
