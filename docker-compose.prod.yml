@@ -1,0 +1,22 @@
+name: stocklens
+
+services:
+  # Express API container (pulls pre-built image from GitHub Container Registry)
+  backend:
+    container_name: stocklens-backend
+    image: ghcr.io/anand6109/stocklens-backend:${IMAGE_TAG:-latest}
+    env_file:
+      - ./backend/.env
+    ports:
+      - "5002:5002"
+    restart: unless-stopped
+
+  # Nginx + built React frontend container (pulls pre-built image from GitHub Container Registry)
+  frontend:
+    container_name: stocklens-frontend
+    image: ghcr.io/anand6109/stocklens-frontend:${IMAGE_TAG:-latest}
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: unless-stopped

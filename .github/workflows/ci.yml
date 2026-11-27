@@ -1,14 +1,18 @@
-name: StockLens CI
+name: StockLens CI/CD
 
-# Run this pipeline automatically on every push or Pull Request to main
+# Run automatically on every push or Pull Request to main
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+  packages: write # Needed to push Docker images to GitHub Container Registry (ghcr.io)
+
 jobs:
-  # Job 1: Verify the Express backend installs cleanly and has no syntax/import errors
+  # ── 1. CI: Check Express backend ──────────────────────────────────────────
   backend:
     name: Backend Check
     runs-on: ubuntu-latest
@@ -36,7 +40,7 @@ jobs:
       - name: Verify Express app initializes
         run: node -e "import('./src/app.js').then(({ createApp }) => { createApp(); console.log('Express app OK'); })"
 
-  # Job 2: Verify the React + TypeScript frontend lints and builds cleanly
+  # ── 2. CI: Lint & build React frontend ────────────────────────────────────
   frontend:
     name: Frontend Lint & Build
     runs-on: ubuntu-latest
@@ -63,3 +67,62 @@ jobs:
 
       - name: Type-check & build production bundle
         run: npm run build
+
+  # ── 3. CD (Part 1): Build & push Docker images to ghcr.io ─────────────────
+  build-and-push:
+    name: Build & Push Docker Images
+    needs: [backend, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (ghcr.io)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          tags: |
+            ghcr.io/anand6109/stocklens-backend:latest
+            ghcr.io/anand6109/stocklens-backend:${{ github.sha }}
+
+      - name: Build and push frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: true
+          tags: |
+            ghcr.io/anand6109/stocklens-frontend:latest
+            ghcr.io/anand6109/stocklens-frontend:${{ github.sha }}
+
+  # ── 4. CD (Part 2): Deploy to Oracle Cloud (skipped until DEPLOY_ENABLED=true) ──
+  deploy:
+    name: Deploy to Oracle Cloud
+    needs: [build-and-push]
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy containers via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.OCI_HOST }}
+          username: ${{ secrets.OCI_USER }}
+          key: ${{ secrets.OCI_SSH_KEY }}
+          script: |
+            cd /var/www/stocklens
+            docker compose -f docker-compose.prod.yml pull
+            docker compose -f docker-compose.prod.yml up -d
+            docker image prune -f
