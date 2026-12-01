@@ -16,7 +16,8 @@ services:
     container_name: stocklens-frontend
     image: ghcr.io/anand6109/stocklens-frontend:${IMAGE_TAG:-latest}
     ports:
-      - "80:80"
+      # Port 8080 on host so it doesn't clash with Clearbill on port 80
+      - "${FRONTEND_PORT:-8080}:80"
     depends_on:
       - backend
     restart: unless-stopped
