@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { WatchlistWidget } from '@/components/watchlist/WatchlistWidget';
+import { InstallAppButton } from '@/components/layout/InstallAppButton';
 import { HomePage } from '@/pages/HomePage';
 import { LoginPage } from '@/pages/LoginPage';
 import { SignupPage } from '@/pages/SignupPage';
@@ -24,6 +25,9 @@ export function App() {
 
         {/* Fixed bottom-left widget — only visible when logged in */}
         <WatchlistWidget />
+
+        {/* Fixed bottom-right PWA install button */}
+        <InstallAppButton />
       </BrowserRouter>
     </AuthProvider>
   );
