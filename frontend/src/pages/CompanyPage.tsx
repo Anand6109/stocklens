@@ -49,6 +49,7 @@ export function CompanyPage() {
           ...prev,
           name: financials.name || prev.name,
           bseCode: financials.bseCode && financials.bseCode !== 'NA' ? financials.bseCode : prev.bseCode,
+          bseUrl: financials.bseUrl || prev.bseUrl,
           industry: financials.industry && financials.industry !== 'NA' ? financials.industry : prev.industry,
           currentPrice: financials.currentPrice,
           priceChange: financials.priceChange,

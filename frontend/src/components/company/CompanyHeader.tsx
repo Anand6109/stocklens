@@ -83,9 +83,15 @@ export function CompanyHeader({ company }: CompanyHeaderProps) {
               <div className="flex flex-wrap items-center gap-3 text-xs text-foreground-secondary">
                 {company.bseCode && company.bseCode !== 'NA' ? (
                   <a
-                    href={`https://www.bseindia.com/stock-share-price/${company.bseCode}`}
+                    href={
+                      company.bseUrl ||
+                      `https://www.bseindia.com/stock-share-price/${company.name
+                        .toLowerCase()
+                        .replace(/[^a-z0-9]+/g, '-')
+                        .replace(/^-|-$/g, '')}/${company.nseCode || 'stock'}/${company.bseCode}/`
+                    }
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface border border-border hover:border-violet-600 hover:text-foreground transition-colors group"
                     aria-label={`BSE code ${company.bseCode}`}
                   >

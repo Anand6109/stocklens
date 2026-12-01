@@ -28,6 +28,7 @@ export interface LiveFinancialData {
   name: string;
   ticker: string;
   bseCode: string;
+  bseUrl?: string;
   nseCode: string;
   industry?: string;
   currentPrice: string;

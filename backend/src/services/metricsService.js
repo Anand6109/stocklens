@@ -110,12 +110,21 @@ export async function fetchLiveFinancialMetrics(name, ticker) {
   };
 
   let bseCode = 'NA';
+  let bseUrl = '';
   let resolvedName = name;
   let resolvedIndustry = 'NA';
 
   if (screenerHtml) {
-    const bseMatch = screenerHtml.match(/bseindia\.com[^"]*(\d{6})/i);
-    if (bseMatch) bseCode = bseMatch[1];
+    const bseUrlMatch = screenerHtml.match(
+      /https?:\/\/(?:www\.)?bseindia\.com\/stock-share-price\/[^"'\s<>]+\/(\d{6})\/?/i,
+    );
+    if (bseUrlMatch) {
+      bseUrl = bseUrlMatch[0];
+      bseCode = bseUrlMatch[1];
+    } else {
+      const bseMatch = screenerHtml.match(/bseindia\.com[^"]*(\d{6})/i);
+      if (bseMatch) bseCode = bseMatch[1];
+    }
 
     const h1Match = screenerHtml.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
     if (h1Match) resolvedName = h1Match[1].replace(/<[^>]+>/g, '').trim();
@@ -176,6 +185,7 @@ export async function fetchLiveFinancialMetrics(name, ticker) {
     name: resolvedName,
     ticker: cleanTicker,
     bseCode,
+    bseUrl,
     nseCode: cleanTicker,
     industry: resolvedIndustry,
     currentPrice: livePrice,

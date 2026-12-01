@@ -38,6 +38,7 @@ export interface CompanyData {
   name: string;
   ticker: string;
   bseCode: string;
+  bseUrl?: string;
   nseCode: string;
   exchange: string;
   currentPrice: string;

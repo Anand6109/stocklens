@@ -32,48 +32,61 @@ export function CompanyNews({ news, companyName }: CompanyNewsProps) {
     <div className="flex flex-col">
       {/* News Articles List */}
       <div className="flex flex-col divide-y divide-border/60 bg-surface/30 rounded-2xl border border-border/80 overflow-hidden">
-        {displayedNews.map((item) => (
-          <article
-            key={item.id}
-            className="p-5 sm:p-6 hover:bg-surface/70 transition-colors duration-150 flex flex-col gap-2"
-          >
-            {/* Source & Timestamp */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs text-muted-foreground font-medium">
-                <Newspaper className="w-3.5 h-3.5 text-violet-400" aria-hidden="true" />
-                <span>{item.source}</span>
-                <span className="text-muted-foreground/60">•</span>
-                <span>{item.timeAgo}</span>
+        {displayedNews.map((item) => {
+          const cardContent = (
+            <>
+              {/* Source & Timestamp */}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-xs text-muted-foreground font-medium">
+                  <Newspaper className="w-3.5 h-3.5 text-violet-400" aria-hidden="true" />
+                  <span>{item.source}</span>
+                  <span className="text-muted-foreground/60">•</span>
+                  <span>{item.timeAgo}</span>
+                </div>
+
+                {item.linkUrl && (
+                  <span
+                    className="inline-flex items-center gap-1 text-xs text-violet-400 group-hover:text-violet-300 transition-colors p-1"
+                    aria-hidden="true"
+                  >
+                    <span>Source</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </span>
+                )}
               </div>
 
-              {item.linkUrl && (
+              {/* News paragraphs */}
+              <div className="flex flex-col gap-2 mt-1">
+                {item.paragraphs.map((para, idx) => (
+                  <p
+                    key={idx}
+                    className="text-sm sm:text-[15px] text-foreground/90 leading-relaxed font-normal"
+                  >
+                    {para}
+                  </p>
+                ))}
+              </div>
+            </>
+          );
+
+          return (
+            <article key={item.id}>
+              {item.linkUrl ? (
                 <a
                   href={item.linkUrl}
                   target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-xs text-violet-400 hover:text-violet-300 transition-colors p-1"
-                  aria-label="Redirect to full article"
-                  title="Redirect to original source"
+                  rel="noopener noreferrer"
+                  className="p-5 sm:p-6 hover:bg-surface/70 transition-colors duration-150 flex flex-col gap-2 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-500"
+                  aria-label={`Read full article from ${item.source}`}
                 >
-                  <span>Source</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
+                  {cardContent}
                 </a>
+              ) : (
+                <div className="p-5 sm:p-6 flex flex-col gap-2">{cardContent}</div>
               )}
-            </div>
-
-            {/* News paragraphs */}
-            <div className="flex flex-col gap-2 mt-1">
-              {item.paragraphs.map((para, idx) => (
-                <p
-                  key={idx}
-                  className="text-sm sm:text-[15px] text-foreground/90 leading-relaxed font-normal"
-                >
-                  {para}
-                </p>
-              ))}
-            </div>
-          </article>
-        ))}
+            </article>
+          );
+        })}
       </div>
 
       {/* "View More" button at end of news */}
