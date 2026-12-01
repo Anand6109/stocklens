@@ -11,6 +11,7 @@ import {
   GoogleIcon,
 } from '@/components/auth/AuthShared';
 import { cn } from '@/lib/utils';
+import { apiUrl } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -95,7 +96,7 @@ function LoginForm() {
     setIsSubmitting(true);
     setServerError('');
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: form.email, password: form.password }),
@@ -144,7 +145,7 @@ function LoginForm() {
           variant="outline"
           size="lg"
           className="w-full font-medium"
-          onClick={() => window.location.assign('/api/auth/google?mode=login')}
+          onClick={() => window.location.assign(apiUrl('/api/auth/google?mode=login'))}
         >
           <GoogleIcon className="w-4 h-4" />
           Continue with Google

@@ -1,4 +1,5 @@
 import type { CompanyNews, CompanyEvent } from '@/data/companies';
+import { apiUrl } from '@/lib/api';
 
 export interface FetchCompanyNewsResult {
   news: CompanyNews[];
@@ -16,7 +17,7 @@ export async function fetchLiveCompanyNews(
 ): Promise<FetchCompanyNewsResult> {
   try {
     const params = new URLSearchParams({ name: companyName, ticker });
-    const response = await fetch(`/api/research?${params}`, { signal: AbortSignal.timeout(15000) });
+    const response = await fetch(apiUrl(`/api/research?${params}`), { signal: AbortSignal.timeout(15000) });
     if (!response.ok) throw new Error(`Research returned ${response.status}`);
     const result = await response.json() as { news?: CompanyNews[]; events?: CompanyEvent[] };
     const news = Array.isArray(result.news) ? result.news : [];

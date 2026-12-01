@@ -1,5 +1,7 @@
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+import { apiUrl } from '@/lib/api';
+
 export interface WatchlistItem {
   ticker: string;
   name: string;
@@ -15,7 +17,7 @@ function authHeaders(token: string): HeadersInit {
 // ─── API calls ────────────────────────────────────────────────────────────────
 
 export async function getWatchlist(token: string): Promise<WatchlistItem[]> {
-  const res = await fetch('/api/watchlist', { headers: authHeaders(token) });
+  const res = await fetch(apiUrl('/api/watchlist'), { headers: authHeaders(token) });
   if (!res.ok) throw new Error('Failed to fetch watchlist');
   const data = (await res.json()) as { watchlist: WatchlistItem[] };
   return data.watchlist ?? [];
@@ -26,7 +28,7 @@ export async function addToWatchlist(
   name: string,
   token: string,
 ): Promise<void> {
-  const res = await fetch('/api/watchlist/add', {
+  const res = await fetch(apiUrl('/api/watchlist/add'), {
     method: 'POST',
     headers: authHeaders(token),
     body: JSON.stringify({ ticker, name }),
@@ -41,7 +43,7 @@ export async function removeFromWatchlist(
   ticker: string,
   token: string,
 ): Promise<void> {
-  const res = await fetch('/api/watchlist/remove', {
+  const res = await fetch(apiUrl('/api/watchlist/remove'), {
     method: 'DELETE',
     headers: authHeaders(token),
     body: JSON.stringify({ ticker }),

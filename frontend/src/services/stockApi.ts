@@ -1,4 +1,5 @@
 import { searchOfficialNseStocks, findOfficialNseStock } from './nseSearch';
+import { apiUrl } from '@/lib/api';
 
 export interface StockSearchResult {
   symbol: string;
@@ -112,7 +113,7 @@ export async function fetchLiveStockFinancials(
 ): Promise<LiveFinancialData | null> {
   try {
     const params = new URLSearchParams({ name, ticker });
-    const response = await fetch(`/api/metrics?${params}`, { signal: AbortSignal.timeout(10000) });
+    const response = await fetch(apiUrl(`/api/metrics?${params}`), { signal: AbortSignal.timeout(10000) });
     if (!response.ok) return null;
     return (await response.json()) as LiveFinancialData;
   } catch (error) {
