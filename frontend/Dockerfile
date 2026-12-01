@@ -1,5 +1,5 @@
-# ── Stage 1: Build the React + TypeScript production bundle (creates dist/) ──
-FROM node:22-alpine AS builder
+# ── Stage 1: Build on native runner architecture ($BUILDPLATFORM) for fast Vite builds ──
+FROM --platform=$BUILDPLATFORM node:22-alpine AS builder
 
 WORKDIR /app
 
