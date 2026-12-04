@@ -180,7 +180,7 @@ export function SearchBar({
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
             className={cn(
-              'w-full h-12 pl-11 pr-10 rounded-xl text-sm',
+              'w-full h-12 pl-11 pr-10 rounded-xl text-base sm:text-sm',
               'bg-surface border border-border',
               'text-foreground placeholder:text-muted-foreground',
               'transition-all duration-200 shadow-sm',
