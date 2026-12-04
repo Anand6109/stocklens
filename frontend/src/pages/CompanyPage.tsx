@@ -37,6 +37,15 @@ export function CompanyPage() {
     }
   }, [ticker]);
 
+  // Update document title for SEO and browser tabs
+  React.useEffect(() => {
+    const label = company.ticker ? `${company.name} (${company.ticker})` : company.name;
+    document.title = `${label} — StockLens`;
+    return () => {
+      document.title = 'StockLens — Research and Clarity';
+    };
+  }, [company.name, company.ticker]);
+
   // Fetch real-time stock metrics (Price, Market Cap, Screener 9 ratios) & live news/events
   React.useEffect(() => {
     let isMounted = true;
