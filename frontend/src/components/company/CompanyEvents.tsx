@@ -99,68 +99,84 @@ export function CompanyEvents({ events }: CompanyEventsProps) {
             </span>
           </div>
         ) : (
-          displayedEvents.map((event) => (
-            <div
-              key={event.id}
-              className="flex items-center justify-between p-4 sm:px-5 hover:bg-surface/90 transition-colors duration-150"
-            >
-              {/* Left & Middle details */}
-              <div className="flex items-center gap-4">
-                {/* Date Box */}
-                <div className="w-[52px] h-[54px] rounded-xl bg-surface border border-border flex flex-col items-center justify-center shrink-0 shadow-inner">
-                  <span className="font-display font-bold text-base text-foreground leading-none">
-                    {event.day}
-                  </span>
-                  <span className="text-[11px] text-muted-foreground font-medium uppercase mt-0.5">
-                    {event.month}
-                  </span>
-                </div>
-
-                {/* Event Name, Subtitle & Source Link */}
-                <div className="flex flex-col gap-0.5">
-                  <div className="flex items-center flex-wrap gap-2">
-                    <span className="text-sm font-semibold text-foreground">
-                      {event.title}
+          displayedEvents.map((event) => {
+            const rowContent = (
+              <>
+                {/* Left & Middle details */}
+                <div className="flex items-center gap-4">
+                  {/* Date Box */}
+                  <div className="w-[52px] h-[54px] rounded-xl bg-surface border border-border flex flex-col items-center justify-center shrink-0 shadow-inner">
+                    <span className="font-display font-bold text-base text-foreground leading-none">
+                      {event.day}
                     </span>
-                    {event.badge && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-violet-950/80 text-violet-300 border border-violet-700/50">
-                        {event.badge}
+                    <span className="text-[11px] text-muted-foreground font-medium uppercase mt-0.5">
+                      {event.month}
+                    </span>
+                  </div>
+
+                  {/* Event Name, Subtitle & Source Link */}
+                  <div className="flex flex-col gap-0.5">
+                    <div className="flex items-center flex-wrap gap-2">
+                      <span className="text-sm font-semibold text-foreground">
+                        {event.title}
+                      </span>
+                      {event.badge && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-violet-950/80 text-violet-300 border border-violet-700/50">
+                          {event.badge}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      {event.subtitle}
+                    </span>
+                    {event.sourceUrl && (
+                      <span
+                        className="inline-flex items-center gap-1 text-[11px] text-violet-400 group-hover:text-violet-300 transition-colors mt-0.5 w-fit"
+                        aria-hidden="true"
+                      >
+                        <span>Source: {event.sourceName || 'Announcement'}</span>
+                        <ExternalLink className="w-2.5 h-2.5" />
                       </span>
                     )}
                   </div>
-                  <span className="text-xs text-muted-foreground">
-                    {event.subtitle}
-                  </span>
-                  {event.sourceUrl && (
-                    <a
-                      href={event.sourceUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] text-violet-400 hover:text-violet-300 transition-colors mt-0.5 w-fit"
-                      title="Redirect to original source"
-                    >
-                      <span>Source: {event.sourceName || 'Announcement'}</span>
-                      <ExternalLink className="w-2.5 h-2.5" />
-                    </a>
-                  )}
                 </div>
-              </div>
 
-              {/* Right Side Info (e.g. Dividend amounts) */}
-              {event.rightValue && (
-                <div className="flex flex-col items-end shrink-0 pl-3">
-                  <span className="font-display font-semibold text-sm text-foreground">
-                    {event.rightValue}
-                  </span>
-                  {event.rightSubtext && (
-                    <span className="text-[11px] text-muted-foreground">
-                      {event.rightSubtext}
+                {/* Right Side Info (e.g. Dividend amounts) */}
+                {event.rightValue && (
+                  <div className="flex flex-col items-end shrink-0 pl-3">
+                    <span className="font-display font-semibold text-sm text-foreground">
+                      {event.rightValue}
                     </span>
-                  )}
-                </div>
-              )}
-            </div>
-          ))
+                    {event.rightSubtext && (
+                      <span className="text-[11px] text-muted-foreground">
+                        {event.rightSubtext}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </>
+            );
+
+            return event.sourceUrl ? (
+              <a
+                key={event.id}
+                href={event.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between p-4 sm:px-5 hover:bg-surface/90 transition-colors duration-150 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-500"
+                aria-label={`Open source for ${event.title}`}
+              >
+                {rowContent}
+              </a>
+            ) : (
+              <div
+                key={event.id}
+                className="flex items-center justify-between p-4 sm:px-5"
+              >
+                {rowContent}
+              </div>
+            );
+          })
         )}
       </div>
 
