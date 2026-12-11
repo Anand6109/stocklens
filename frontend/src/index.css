@@ -64,4 +64,17 @@
   .animate-slide-up {
     animation: slide-up 0.3s ease-out forwards;
   }
+
+  @keyframes ipo-wave {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(200%);
+    }
+  }
+
+  .animate-ipo-wave {
+    animation: ipo-wave 0.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
 }
