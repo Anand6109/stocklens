@@ -9,8 +9,8 @@ interface TrendingTag {
 const TRENDING_TAGS: TrendingTag[] = [
   { label: 'Reliance', ticker: 'reliance' },
   { label: 'TCS', ticker: 'tcs' },
-  { label: 'NVIDIA', ticker: 'nvidia' },
-  { label: 'Apple', ticker: 'apple' },
+  { label: 'HDFC Bank', ticker: 'hdfcbank' },
+  { label: 'Infosys', ticker: 'infy' },
 ];
 
 interface TrendingTagsProps {
