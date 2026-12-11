@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { researchCompany } from '../services/researchService.js';
 import { fetchLiveFinancialMetrics } from '../services/metricsService.js';
+import { fetchLiveIpoGmp } from '../services/ipoService.js';
 
 const router = Router();
 
@@ -45,6 +46,25 @@ router.get('/api/metrics', async (req, res) => {
   } catch (error) {
     console.error('Error fetching financial metrics:', error);
     return res.status(502).json({ error: 'Live metrics unavailable' });
+  }
+});
+
+/**
+ * GET /api/ipos
+ * Fetches live IPO GMP data from InvestorGain (cached for 5 minutes unless ?refresh=true).
+ */
+router.get('/api/ipos', async (req, res) => {
+  const forceRefresh = req.query.refresh === 'true';
+
+  try {
+    const data = await fetchLiveIpoGmp({ forceRefresh });
+    return res.json(data);
+  } catch (error) {
+    console.error('Error fetching live IPO GMP:', error);
+    return res.status(502).json({
+      error: 'Live IPO GMP data is temporarily unavailable',
+      detail: error.message,
+    });
   }
 });
 

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { Bookmark, CreditCard, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,7 @@ function getInitials(user: AuthUser): string {
 export function Navbar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = React.useState(false);
   const menuRef = React.useRef<HTMLDivElement>(null);
   const closeTimerRef = React.useRef<number | null>(null);
@@ -103,14 +104,42 @@ export function Navbar() {
         className="mx-auto flex items-center justify-between px-4 sm:px-6 lg:px-8 h-14 max-w-screen-xl"
         aria-label="Main navigation"
       >
-        {/* Home / Logo */}
-        <Link
-          to="/"
-          className="font-display font-semibold text-foreground text-base tracking-tight hover:text-violet-400 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded"
-          aria-label="StockLens home"
-        >
-          StockLens
-        </Link>
+        {/* Home / Logo + Primary Links */}
+        <div className="flex items-center gap-6">
+          <Link
+            to="/"
+            className="font-display font-semibold text-foreground text-base tracking-tight hover:text-violet-400 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded"
+            aria-label="StockLens home"
+          >
+            StockLens
+          </Link>
+
+          <div className="flex items-center gap-4 text-sm">
+            <Link
+              to="/"
+              className={`transition-colors duration-150 ${
+                pathname === '/'
+                  ? 'text-foreground font-medium'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              Research
+            </Link>
+            <Link
+              to="/ipos"
+              className={`inline-flex items-center gap-1.5 transition-colors duration-150 ${
+                pathname.startsWith('/ipos')
+                  ? 'text-violet-400 font-medium'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <span>IPOs</span>
+              <span className="px-1.5 py-0.5 text-[10px] font-medium rounded-full bg-emerald-500/15 text-emerald-400 leading-none">
+                GMP
+              </span>
+            </Link>
+          </div>
+        </div>
 
         {/* Auth buttons or Profile avatar */}
         {user ? (

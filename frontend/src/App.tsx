@@ -8,6 +8,7 @@ import { SignupPage } from '@/pages/SignupPage';
 import { AuthCallbackPage } from '@/pages/AuthCallbackPage';
 import { CompanyPage } from '@/pages/CompanyPage';
 import { SubscriptionPage } from '@/pages/SubscriptionPage';
+import { IpoPage } from '@/pages/IpoPage';
 
 export function App() {
   return (
@@ -19,6 +20,7 @@ export function App() {
           <Route path="/signup" element={<SignupPage />} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/subscription" element={<SubscriptionPage />} />
+          <Route path="/ipos" element={<IpoPage />} />
           <Route path="/company" element={<CompanyPage />} />
           <Route path="/company/:ticker" element={<CompanyPage />} />
         </Routes>
