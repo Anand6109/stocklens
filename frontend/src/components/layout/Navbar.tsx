@@ -215,14 +215,9 @@ export function Navbar() {
             )}
           </div>
         ) : (
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" asChild>
-              <Link to="/login">Log in</Link>
-            </Button>
-            <Button variant="default" size="sm" asChild>
-              <Link to="/signup">Create account</Link>
-            </Button>
-          </div>
+          <Button variant="default" size="sm" asChild>
+            <Link to="/login">Log in</Link>
+          </Button>
         )}
       </nav>
     </motion.header>
