@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   AUTH_EASING,
+  AuthBackToHome,
   AuthDivider,
   AuthFeaturePanel,
   GoogleIcon,
@@ -126,13 +127,7 @@ function LoginForm() {
     >
       {/* Header */}
       <div className="mb-8">
-        {/* Mobile-only wordmark */}
-        <Link
-          to="/"
-          className="lg:hidden font-display font-semibold text-foreground text-base tracking-tight hover:text-violet-400 transition-colors mb-6 block"
-        >
-          StockLens
-        </Link>
+        <AuthBackToHome />
         <h2 className="font-display font-bold text-foreground text-2xl leading-tight">
           Log in to StockLens
         </h2>

@@ -1,5 +1,6 @@
+import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { CheckCircle2, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, type LucideIcon } from 'lucide-react';
 
 export const AUTH_EASING = [0.22, 1, 0.36, 1] as const;
 
@@ -41,6 +42,18 @@ export function GoogleIcon({ className }: { className?: string }) {
         fill="#EA4335"
       />
     </svg>
+  );
+}
+
+export function AuthBackToHome() {
+  return (
+    <Link
+      to="/"
+      className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors mb-6 self-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded"
+    >
+      <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+      <span>Back to StockLens</span>
+    </Link>
   );
 }
 
