@@ -8,6 +8,8 @@ import {
   GOOGLE_CLIENT_SECRET,
   GOOGLE_REDIRECT_URI,
   JWT_SECRET,
+  RESEND_API_KEY,
+  RESEND_FROM_EMAIL,
   isGoogleOAuthConfigured,
 } from '../config/env.js';
 import { getDb } from '../config/db.js';
@@ -110,6 +112,115 @@ router.post('/api/auth/login', async (req, res) => {
  */
 router.get('/api/auth/me', requireAuth, (req, res) => {
   res.json({ user: { id: req.user.userId, email: req.user.email } });
+});
+
+/**
+ * POST /api/auth/forgot-password
+ * Generates a 15-minute reset token, stores its SHA-256 hash, and sends email if RESEND_API_KEY is set.
+ */
+router.post('/api/auth/forgot-password', async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Please enter a valid email address' });
+    }
+
+    const db = getDb();
+    if (!db) {
+      return res.status(503).json({ error: 'Database not connected' });
+    }
+
+    const user = await db.collection('users').findOne({ email });
+    if (user && user.passwordHash) {
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+      const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+      await db.collection('users').updateOne(
+        { _id: user._id },
+        { $set: { resetTokenHash: tokenHash, resetTokenExpiresAt: expiresAt } },
+      );
+
+      const resetUrl = `${FRONTEND_URL}/reset-password?token=${rawToken}`;
+
+      if (RESEND_API_KEY) {
+        const mailRes = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${RESEND_API_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: RESEND_FROM_EMAIL,
+            to: [email],
+            subject: 'Reset your StockLens password',
+            html: `<p>Click the link below to reset your StockLens password (valid for 15 minutes):</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
+          }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!mailRes.ok) {
+          console.error('Resend email failed:', await mailRes.text());
+        }
+      } else {
+        console.info(`[StockLens] Password reset link for ${email}: ${resetUrl}`);
+      }
+    }
+
+    return res.json({
+      ok: true,
+      message: 'If an account exists for this email, reset instructions have been sent.',
+    });
+  } catch (err) {
+    console.error('Forgot password error:', err);
+    return res.status(500).json({ error: 'Failed to process password reset request' });
+  }
+});
+
+/**
+ * POST /api/auth/reset-password
+ * Validates the reset token and updates the user's passwordHash.
+ */
+router.post('/api/auth/reset-password', async (req, res) => {
+  try {
+    const token = String(req.body?.token || '').trim();
+    const password = String(req.body?.password || '');
+
+    if (!token) {
+      return res.status(400).json({ error: 'Reset token is required' });
+    }
+    if (password.length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    }
+
+    const db = getDb();
+    if (!db) {
+      return res.status(503).json({ error: 'Database not connected' });
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const user = await db.collection('users').findOne({
+      resetTokenHash: tokenHash,
+      resetTokenExpiresAt: { $gt: new Date() },
+    });
+
+    if (!user) {
+      return res.status(400).json({ error: 'Reset link is invalid or has expired' });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+    await db.collection('users').updateOne(
+      { _id: user._id },
+      {
+        $set: { passwordHash },
+        $unset: { resetTokenHash: '', resetTokenExpiresAt: '' },
+      },
+    );
+
+    return res.json({ ok: true, message: 'Password updated successfully' });
+  } catch (err) {
+    console.error('Reset password error:', err);
+    return res.status(500).json({ error: 'Failed to reset password' });
+  }
 });
 
 /**

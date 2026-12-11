@@ -13,6 +13,9 @@ export const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
 export const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
 export const GOOGLE_REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI || `${FRONTEND_URL}/api/auth/google/callback`;
 
+export const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
+export const RESEND_FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'StockLens <onboarding@resend.dev>';
+
 export function isGoogleOAuthConfigured() {
   return Boolean(
     GOOGLE_CLIENT_ID &&

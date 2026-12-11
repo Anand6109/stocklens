@@ -6,6 +6,7 @@ import { Navbar } from '@/components/layout/Navbar';
 import { SearchBar } from '@/components/search/SearchBar';
 import { CompanyHeader } from '@/components/company/CompanyHeader';
 import { CompanyMetrics } from '@/components/company/CompanyMetrics';
+import { CompanyPriceChart } from '@/components/company/CompanyPriceChart';
 import { CompanyFeedTabs } from '@/components/company/CompanyFeedTabs';
 import { getCompanyByQuery, type CompanyData, type CompanyNews, type CompanyEvent } from '@/data/companies';
 import { fetchLiveCompanyNews } from '@/services/newsApi';
@@ -146,7 +147,10 @@ export function CompanyPage() {
             {/* 2. Key Metrics Card (Screener-style 9-ratio Matrix) */}
             <CompanyMetrics company={company} />
 
-            {/* 3. News & Events Tabs Section (Filtered strictly for this company with recent on top) */}
+            {/* 3. Interactive Price & Volume Chart */}
+            <CompanyPriceChart ticker={company.ticker} companyName={company.name} />
+
+            {/* 4. News & Events Tabs Section (Filtered strictly for this company with recent on top) */}
             <CompanyFeedTabs
               news={news}
               events={events}

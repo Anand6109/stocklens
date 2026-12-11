@@ -9,6 +9,8 @@ import { AuthCallbackPage } from '@/pages/AuthCallbackPage';
 import { CompanyPage } from '@/pages/CompanyPage';
 import { SubscriptionPage } from '@/pages/SubscriptionPage';
 import { IpoPage } from '@/pages/IpoPage';
+import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
+import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
 
 export function App() {
   return (
@@ -18,6 +20,8 @@ export function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/subscription" element={<SubscriptionPage />} />
           <Route path="/ipos" element={<IpoPage />} />

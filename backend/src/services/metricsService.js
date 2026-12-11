@@ -196,3 +196,132 @@ export async function fetchLiveFinancialMetrics(name, ticker) {
     metrics,
   };
 }
+
+const CHART_RANGE_MAP = {
+  '1D': { range: '1d', interval: '5m' },
+  '1W': { range: '5d', interval: '30m' },
+  '1M': { range: '1mo', interval: '1d' },
+  '6M': { range: '6mo', interval: '1d' },
+  '1Y': { range: '1y', interval: '1d' },
+  '5Y': { range: '5y', interval: '1wk' },
+};
+
+function formatPointLabel(unixSec, timeframe) {
+  const date = new Date(unixSec * 1000);
+  if (timeframe === '1D') {
+    return date.toLocaleTimeString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+  }
+  if (timeframe === '5Y') {
+    return date.toLocaleDateString('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      month: 'short',
+      year: 'numeric',
+    });
+  }
+  return date.toLocaleDateString('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+  });
+}
+
+/**
+ * Fetches historical price, volume, OHLC, and 50-period DMA from Yahoo Finance.
+ */
+export async function fetchStockChart(ticker, timeframe = '1Y') {
+  const cleanTicker = (ticker || '').trim().toUpperCase().replace('.NS', '').replace('.BO', '');
+  if (!cleanTicker) {
+    throw new Error('Ticker is required');
+  }
+
+  const tf = CHART_RANGE_MAP[timeframe] ? timeframe : '1Y';
+  const { range, interval } = CHART_RANGE_MAP[tf];
+
+  let result = null;
+  for (const suffix of ['.NS', '.BO']) {
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(cleanTicker + suffix)}?range=${range}&interval=${interval}`;
+    const json = await fetchYahooJson(url, 6000);
+    const candidate = json?.chart?.result?.[0];
+    if (candidate?.timestamp?.length) {
+      result = candidate;
+      break;
+    }
+  }
+
+  if (!result) {
+    throw new Error('Chart data unavailable for this stock');
+  }
+
+  const timestamps = result.timestamp || [];
+  const quote = result.indicators?.quote?.[0] || {};
+  const closes = quote.close || [];
+  const opens = quote.open || [];
+  const highs = quote.high || [];
+  const lows = quote.low || [];
+  const volumes = quote.volume || [];
+
+  const rawPoints = [];
+  for (let i = 0; i < timestamps.length; i++) {
+    const close = closes[i];
+    if (typeof close !== 'number' || !Number.isFinite(close)) continue;
+    rawPoints.push({
+      label: formatPointLabel(timestamps[i], tf),
+      close: Number(close.toFixed(2)),
+      open: typeof opens[i] === 'number' ? opens[i] : close,
+      high: typeof highs[i] === 'number' ? highs[i] : close,
+      low: typeof lows[i] === 'number' ? lows[i] : close,
+      volume: typeof volumes[i] === 'number' && Number.isFinite(volumes[i]) ? volumes[i] : 0,
+    });
+  }
+
+  if (rawPoints.length === 0) {
+    throw new Error('No valid price points returned');
+  }
+
+  // Rolling 50-period simple moving average (uses available window for shorter segments)
+  const windowSize = 50;
+  let runningSum = 0;
+  const points = rawPoints.map((pt, idx) => {
+    runningSum += pt.close;
+    if (idx >= windowSize) {
+      runningSum -= rawPoints[idx - windowSize].close;
+    }
+    const count = Math.min(idx + 1, windowSize);
+    return {
+      label: pt.label,
+      close: pt.close,
+      volume: pt.volume,
+      dma: Number((runningSum / count).toFixed(2)),
+    };
+  });
+
+  const firstClose = rawPoints[0].close;
+  const lastClose = rawPoints[rawPoints.length - 1].close;
+  const prevClose =
+    typeof result.meta?.chartPreviousClose === 'number'
+      ? result.meta.chartPreviousClose
+      : firstClose;
+  const baseForReturn = tf === '1D' ? prevClose : firstClose;
+  const returnPct = baseForReturn ? Number((((lastClose - baseForReturn) / baseForReturn) * 100).toFixed(2)) : 0;
+
+  const lastPoint = rawPoints[rawPoints.length - 1];
+  const ohlc = {
+    open: Number(lastPoint.open.toFixed(2)),
+    high: Number(Math.max(...rawPoints.slice(-1).map((p) => p.high)).toFixed(2)),
+    low: Number(Math.min(...rawPoints.slice(-1).map((p) => p.low)).toFixed(2)),
+    prevClose: Number(prevClose.toFixed(2)),
+  };
+
+  return {
+    ticker: cleanTicker,
+    timeframe: tf,
+    returnPct,
+    ohlc,
+    points,
+  };
+}

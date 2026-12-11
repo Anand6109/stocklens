@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { researchCompany } from '../services/researchService.js';
-import { fetchLiveFinancialMetrics } from '../services/metricsService.js';
+import { fetchLiveFinancialMetrics, fetchStockChart } from '../services/metricsService.js';
 import { fetchLiveIpoGmp } from '../services/ipoService.js';
 
 const router = Router();
@@ -46,6 +46,27 @@ router.get('/api/metrics', async (req, res) => {
   } catch (error) {
     console.error('Error fetching financial metrics:', error);
     return res.status(502).json({ error: 'Live metrics unavailable' });
+  }
+});
+
+/**
+ * GET /api/chart?ticker=TCS&range=1Y
+ * Fetches historical price, volume, OHLC, and 50 DMA for a stock.
+ */
+router.get('/api/chart', async (req, res) => {
+  const ticker = String(req.query.ticker || '').trim();
+  const range = String(req.query.range || '1Y').trim().toUpperCase();
+
+  if (!ticker) {
+    return res.status(400).json({ error: 'Ticker is required' });
+  }
+
+  try {
+    const data = await fetchStockChart(ticker, range);
+    return res.json(data);
+  } catch (error) {
+    console.error('Error fetching stock chart:', error);
+    return res.status(502).json({ error: 'Chart data unavailable' });
   }
 });
 

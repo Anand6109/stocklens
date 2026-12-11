@@ -137,14 +137,18 @@ export function AuthFeaturePanel({
         </motion.ul>
       </div>
 
-      <motion.p
+      <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.5, delay: 0.6 }}
-        className="font-display font-semibold text-foreground text-lg tracking-tight"
       >
-        StockLens
-      </motion.p>
+        <Link
+          to="/"
+          className="inline-block font-display font-semibold text-foreground text-lg tracking-tight hover:text-violet-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded"
+        >
+          StockLens
+        </Link>
+      </motion.div>
     </div>
   );
 }
