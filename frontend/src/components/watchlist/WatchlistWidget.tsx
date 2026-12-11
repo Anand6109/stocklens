@@ -16,6 +16,7 @@ export function WatchlistWidget() {
   const [items, setItems] = React.useState<WatchlistItem[]>([]);
   const [loading, setLoading] = React.useState(false);
   const [removingTicker, setRemovingTicker] = React.useState<string | null>(null);
+  const containerRef = React.useRef<HTMLDivElement>(null);
 
   const openWatchlist = React.useCallback(() => {
     if (!token) return;
@@ -32,6 +33,29 @@ export function WatchlistWidget() {
     window.addEventListener('stocklens:open-watchlist', onOpenEvent);
     return () => window.removeEventListener('stocklens:open-watchlist', onOpenEvent);
   }, [openWatchlist]);
+
+  React.useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
 
   // Don't render at all when not logged in
   if (!user || !token) return null;
@@ -60,7 +84,7 @@ export function WatchlistWidget() {
   };
 
   return (
-    <div className="fixed bottom-6 left-6 z-40">
+    <div ref={containerRef} className="fixed bottom-6 left-6 z-40">
       {/* Upward popup list */}
       {open && (
         <div className="absolute bottom-full mb-3 left-0 w-72 bg-[#111113] border border-border rounded-xl shadow-2xl overflow-hidden">

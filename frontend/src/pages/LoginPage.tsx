@@ -129,7 +129,13 @@ function LoginForm() {
       <div className="mb-8">
         <AuthBackToHome />
         <h2 className="font-display font-bold text-foreground text-2xl leading-tight">
-          Log in to StockLens
+          Log in to{' '}
+          <Link
+            to="/"
+            className="hover:text-violet-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded"
+          >
+            StockLens
+          </Link>
         </h2>
       </div>
 
