@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowUpDown,
@@ -12,6 +13,12 @@ import { Navbar } from '@/components/layout/Navbar';
 import { FireRating } from '@/components/ipo/FireRating';
 import { IpoDetailDrawer } from '@/components/ipo/IpoDetailDrawer';
 import { fetchLiveIpoGmp } from '@/services/ipoApi';
+import { useAuth } from '@/contexts/AuthContext';
+import {
+  addIpoToWatchlist,
+  getIpoWatchlist,
+  removeIpoFromWatchlist,
+} from '@/services/watchlistApi';
 import {
   formatInr,
   getStatusBadgeClass,
@@ -67,6 +74,8 @@ function formatTimestamp(date: Date): string {
 }
 
 export function IpoPage() {
+  const { user, token } = useAuth();
+  const navigate = useNavigate();
   const [ipos, setIpos] = React.useState<IpoItem[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -128,6 +137,34 @@ export function IpoPage() {
       active = false;
     };
   }, []);
+
+  // Update page title for SEO and browser tabs
+  React.useEffect(() => {
+    document.title = 'Live IPO GMP Today — StockLens';
+    return () => {
+      document.title = 'StockLens — Research and Clarity';
+    };
+  }, []);
+
+  // Load saved IPO watchlist from MongoDB when logged in
+  React.useEffect(() => {
+    if (!token) {
+      setWatchlistedIds(new Set());
+      return;
+    }
+    let active = true;
+    getIpoWatchlist(token)
+      .then((saved) => {
+        if (!active) return;
+        setWatchlistedIds(new Set(saved.map((s) => s.ipoId)));
+      })
+      .catch(() => {
+        // Ignore transient fetch errors
+      });
+    return () => {
+      active = false;
+    };
+  }, [token]);
 
   const kpiCards: KpiCardConfig[] = React.useMemo(() => {
     const buildSummary = (
@@ -220,16 +257,37 @@ export function IpoPage() {
     void fetchAndApply(true);
   };
 
-  const handleToggleWatchlist = (ipoId: string) => {
+  const handleToggleWatchlist = async (ipoId: string) => {
+    if (!user || !token) {
+      navigate('/login');
+      return;
+    }
+
+    const target = ipos.find((item) => item.id === ipoId);
+    const wasSaved = watchlistedIds.has(ipoId);
+
     setWatchlistedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(ipoId)) {
-        next.delete(ipoId);
-      } else {
-        next.add(ipoId);
-      }
+      if (wasSaved) next.delete(ipoId);
+      else next.add(ipoId);
       return next;
     });
+
+    try {
+      if (wasSaved) {
+        await removeIpoFromWatchlist(ipoId, token);
+      } else {
+        await addIpoToWatchlist(ipoId, target?.name || ipoId, target?.board || 'Mainboard', token);
+      }
+    } catch {
+      // Revert optimistic update on failure
+      setWatchlistedIds((prev) => {
+        const next = new Set(prev);
+        if (wasSaved) next.add(ipoId);
+        else next.delete(ipoId);
+        return next;
+      });
+    }
   };
 
   return (

@@ -40,6 +40,9 @@ jobs:
       - name: Verify Express app initializes
         run: node -e "import('./src/app.js').then(({ createApp }) => { createApp(); console.log('Express app OK'); })"
 
+      - name: Run backend API tests
+        run: npm test
+
   # ── 2. CI: Lint & build React frontend ────────────────────────────────────
   frontend:
     name: Frontend Lint & Build

@@ -1,11 +1,12 @@
-const INVESTORGAIN_GMP_URL = 'https://www.investorgain.com/report/live-ipo-gmp/331/';
+const INVESTORGAIN_PAGE_URL = 'https://www.investorgain.com/report/ipo-gmp-live/331/';
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
 const BROWSER_HEADERS = {
   'User-Agent':
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-  'Accept-Language': 'en-US,en;q=0.9',
+  Accept: 'application/json, text/html, */*;q=0.8',
+  Origin: 'https://www.investorgain.com',
+  Referer: 'https://www.investorgain.com/',
 };
 
 const STATUS_LABELS = {
@@ -25,21 +26,20 @@ function decodeCfEmail(hex) {
   if (Number.isNaN(key)) return '';
   let out = '';
   for (let i = 2; i < hex.length; i += 2) {
-    const code = parseInt(hex.slice(i, i + 2), 16) ^ key;
-    out += String.fromCharCode(code);
+    out += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16) ^ key);
   }
   return out;
 }
 
 function replaceCfEmails(html) {
-  return html.replace(
+  return String(html || '').replace(
     /<a[^>]*data-cfemail="([0-9a-fA-F]+)"[^>]*>[\s\S]*?<\/a>/gi,
     (_m, hex) => decodeCfEmail(hex),
   );
 }
 
 function decodeHtmlEntities(str) {
-  return str
+  return String(str || '')
     .replace(/&#(\d+);/g, (_m, dec) => String.fromCodePoint(Number(dec)))
     .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => String.fromCodePoint(parseInt(hex, 16)))
     .replace(/&nbsp;/gi, ' ')
@@ -60,57 +60,80 @@ function stripTags(html) {
 
 function parseNumber(text) {
   if (!text) return null;
-  const cleaned = text.replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+  const cleaned = String(text).replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
   if (!cleaned) return null;
   const val = Number(cleaned[0]);
   return Number.isFinite(val) ? val : null;
 }
 
-function extractCellsByLabel(rowHtml) {
-  const cells = {};
-  const tdRegex = /<td\b([^>]*)>([\s\S]*?)<\/td>/gi;
-  let match;
-  let index = 0;
-  while ((match = tdRegex.exec(rowHtml)) !== null) {
-    const attrs = match[1];
-    const body = match[2];
-    const labelMatch = attrs.match(/data-label="([^"]*)"/i);
-    const rawLabel = labelMatch ? decodeHtmlEntities(labelMatch[1]).trim() : `col_${index}`;
-    cells[rawLabel] = body;
-    index += 1;
-  }
-  return cells;
+function parseRatingCell(html) {
+  const flames = decodeHtmlEntities(html).match(/🔥/g);
+  return flames ? flames.length : 1;
 }
 
-function parseNameCell(html) {
-  const decoded = replaceCfEmails(html);
-  const linkMatch = decoded.match(/<a[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/i);
-  const href = linkMatch ? linkMatch[1].trim() : '';
-  const name = linkMatch ? stripTags(linkMatch[2]) : stripTags(decoded);
+function parseDateCell(html) {
+  const firstLine = stripTags(html).split('\n')[0]?.trim() || '';
+  return firstLine || '-';
+}
 
-  const badgeMatches = [...decoded.matchAll(/<span[^>]*class="[^"]*badge[^"]*"[^>]*>([\s\S]*?)<\/span>/gi)]
-    .map((m) => stripTags(m[1]));
+function buildInvestorGainApiUrl() {
+  const now = new Date();
+  const month = now.getMonth() + 1;
+  const year = now.getFullYear();
+  const fy =
+    month >= 4
+      ? `${year}-${String(year + 1).slice(-2)}`
+      : `${year - 1}-${String(year).slice(-2)}`;
+  return `https://webnodejs.investorgain.com/cloud/v2/report/data-read/331/1/${month}/${year}/${fy}/0/all?search=`;
+}
 
-  let board = 'Mainboard';
-  let status = null;
-  for (const badge of badgeMatches) {
-    if (badge === 'NSE SME' || badge === 'BSE SME') {
-      board = badge;
-    } else if (badge === 'U' || badge === 'O' || badge === 'CT' || badge === 'C' || badge === 'L') {
-      status = badge;
-    }
+function extractGmpFromTimeline(row) {
+  for (const field of [row.Listing, row.Close, row.Open]) {
+    const match = stripTags(field).match(/GMP:\s*(-?\d+(?:\.\d+)?)/i);
+    if (match) return Number(match[1]);
   }
+  return null;
+}
 
-  const listedMatch = decoded.match(/L@\s*[\d,.]+(?:\s*\([^)]+\))?/i);
+function parseInvestorGainJsonRow(row) {
+  const rawNameHtml = replaceCfEmails(row.Name || '');
+  const name = (row['~ipo_name'] || stripTags(rawNameHtml)).trim();
+  if (!name) return null;
+
+  const rawCategory = String(row['~IPO_Category'] || row['~ipo_category1'] || '').trim();
+  const board =
+    rawCategory === 'NSE SME' || rawCategory === 'BSE SME' ? rawCategory : 'Mainboard';
+
+  const listedMatch = rawNameHtml.match(/L@\s*[\d,.]+(?:\s*\([^)]+\))?/i);
   const listedAt = listedMatch ? listedMatch[0].replace(/\s+/g, ' ').trim() : null;
 
-  if (!status) {
+  let status = String(row['~ipo_status1'] || '').trim();
+  if (!STATUS_LABELS[status]) {
     status = listedAt ? 'L' : 'U';
   }
 
-  const slugMatch = href.match(/\/gmp\/([^/]+)\/(\d+)/i);
-  const id = slugMatch
-    ? `${slugMatch[1]}-${slugMatch[2]}`
+  const rawPrice = parseNumber(stripTags(row['Price (₹)']));
+  const price = rawPrice && rawPrice > 0 ? rawPrice : null;
+
+  const gmpPct = parseNumber(row['~gmp_percent_calc']) ?? 0;
+  let gmp = extractGmpFromTimeline(row);
+  if (gmp === null && price !== null && gmpPct !== 0) {
+    gmp = Number(((price * gmpPct) / 100).toFixed(2));
+  }
+
+  const gmpHigh = parseNumber(row['~max_gmp1']) ?? (gmp && gmp > 0 ? gmp : 0);
+  const gmpLow = gmp !== null ? Math.min(gmp, gmpHigh) : 0;
+
+  const subText = stripTags(row.Sub);
+  const sub = subText && subText !== '-' ? parseNumber(subText) : null;
+
+  const sizeText = stripTags(row['IPO Size']);
+  const sizeCr = sizeText && sizeText !== '-' ? parseNumber(sizeText) : null;
+
+  const lot = parseNumber(stripTags(row.Lot));
+  const folder = String(row['~urlrewrite_folder_name'] || '').trim();
+  const id = row['~id']
+    ? `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${row['~id']}`
     : name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
   return {
@@ -120,138 +143,65 @@ function parseNameCell(html) {
     status,
     statusLabel: STATUS_LABELS[status] || 'Upcoming',
     listedAt,
-    sourceUrl: href ? `https://www.investorgain.com${href}` : INVESTORGAIN_GMP_URL,
+    sourceUrl: folder ? `https://www.investorgain.com${folder}` : INVESTORGAIN_PAGE_URL,
+    gmp,
+    gmpPct,
+    gmpLow,
+    gmpHigh,
+    rating: parseRatingCell(row['&#128293;Rating'] || row.Rating || ''),
+    sub,
+    price,
+    sizeCr,
+    lot,
+    open: parseDateCell(row.Open),
+    close: parseDateCell(row.Close),
+    boa: parseDateCell(row['BoA Dt']),
+    listing: parseDateCell(row.Listing),
+    updated: stripTags(row['Updated-On']).replace(/\n/g, ' ').trim() || '-',
+    anchor: String(row.Anchor || '').includes('✅'),
   };
 }
 
-function parseGmpCell(html) {
-  const text = stripTags(html);
-  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
-  const mainLine = lines[0] || '';
-  const rangeLine = lines[1] || '';
-
-  let gmp = null;
-  let gmpPct = 0;
-
-  if (!mainLine.includes('--')) {
-    const gmpMatch = mainLine.match(/₹\s*(-?\d+(?:\.\d+)?)/);
-    if (gmpMatch) {
-      gmp = Number(gmpMatch[1]);
-    }
-    const pctMatch = mainLine.match(/\((-?\d+(?:\.\d+)?)%\)/);
-    if (pctMatch) {
-      gmpPct = Number(pctMatch[1]);
-    }
+async function fetchFromInvestorGainV2() {
+  const res = await fetch(buildInvestorGainApiUrl(), {
+    headers: BROWSER_HEADERS,
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) {
+    throw new Error(`InvestorGain v2 API returned HTTP ${res.status}`);
   }
-
-  let gmpLow = 0;
-  let gmpHigh = 0;
-  const rangeMatch = rangeLine.match(/(-?\d+(?:\.\d+)?)\s*↓\s*\/\s*(-?\d+(?:\.\d+)?)\s*↑/);
-  if (rangeMatch) {
-    gmpLow = Number(rangeMatch[1]);
-    gmpHigh = Number(rangeMatch[2]);
+  const json = await res.json();
+  const rows = Array.isArray(json?.reportTableData) ? json.reportTableData : [];
+  const items = rows.map(parseInvestorGainJsonRow).filter(Boolean);
+  if (items.length === 0) {
+    throw new Error('InvestorGain v2 API returned 0 IPO rows');
   }
-
-  return { gmp, gmpPct, gmpLow, gmpHigh };
-}
-
-function parseRatingCell(html) {
-  const decoded = decodeHtmlEntities(html);
-  const flames = decoded.match(/🔥/g);
-  return flames ? flames.length : 1;
-}
-
-function parseDateCell(html) {
-  const text = stripTags(html);
-  const firstLine = text.split('\n')[0]?.trim() || '';
-  return firstLine || '-';
-}
-
-function parseIpoRows(html) {
-  const tbodyMatch = html.match(/<tbody[^>]*>([\s\S]*?)<\/tbody>/i);
-  if (!tbodyMatch) {
-    throw new Error('Could not locate live IPO table on InvestorGain');
-  }
-
-  const rowMatches = tbodyMatch[1].match(/<tr\b[\s\S]*?<\/tr>/gi) || [];
-  const items = [];
-
-  for (const rowHtml of rowMatches) {
-    const cells = extractCellsByLabel(rowHtml);
-    if (!cells.Name) continue;
-
-    const nameInfo = parseNameCell(cells.Name);
-    if (!nameInfo.name) continue;
-
-    const gmpInfo = parseGmpCell(cells.GMP || '');
-    const ratingCellKey = Object.keys(cells).find((k) => k.includes('Rating')) || '';
-    const rating = parseRatingCell(cells[ratingCellKey] || '');
-
-    const subText = stripTags(cells.Sub || '');
-    const sub = subText && subText !== '-' ? parseNumber(subText) : null;
-
-    const price = parseNumber(stripTags(cells['Price (₹)'] || ''));
-    const sizeCr = parseNumber(stripTags(cells['IPO Size'] || ''));
-    const lot = parseNumber(stripTags(cells.Lot || ''));
-
-    const open = parseDateCell(cells.Open || '');
-    const close = parseDateCell(cells.Close || '');
-    const boa = parseDateCell(cells['BoA Dt'] || '');
-    const listing = parseDateCell(cells.Listing || '');
-    const updated = stripTags(cells['Updated-On'] || '').replace(/\n/g, ' ').trim() || '-';
-    const anchor = (cells.Anchor || '').includes('✅');
-
-    items.push({
-      ...nameInfo,
-      ...gmpInfo,
-      rating,
-      sub,
-      price,
-      sizeCr,
-      lot,
-      open,
-      close,
-      boa,
-      listing,
-      updated,
-      anchor,
-    });
-  }
-
   return items;
 }
 
 /**
- * Fetches live IPO GMP data from InvestorGain with a 5-minute in-memory cache.
+ * Fetches live IPO GMP data from InvestorGain v2 API with a 5-minute in-memory cache
+ * and stale-if-error fallback so temporary upstream outages do not break the page.
  */
 export async function fetchLiveIpoGmp({ forceRefresh = false } = {}) {
   const now = Date.now();
   if (!forceRefresh && cachedPayload && now - cachedAtMs < CACHE_TTL_MS) {
-    return { ...cachedPayload, cached: true };
+    return { ...cachedPayload, cached: true, stale: false };
   }
 
-  const response = await fetch(INVESTORGAIN_GMP_URL, {
-    headers: BROWSER_HEADERS,
-    signal: AbortSignal.timeout(10000),
-  });
-
-  if (!response.ok) {
-    throw new Error(`InvestorGain returned HTTP ${response.status}`);
+  try {
+    const items = await fetchFromInvestorGainV2();
+    cachedPayload = {
+      items,
+      fetchedAt: new Date().toISOString(),
+      source: 'investorgain.com',
+    };
+    cachedAtMs = now;
+    return { ...cachedPayload, cached: false, stale: false };
+  } catch (err) {
+    if (cachedPayload) {
+      return { ...cachedPayload, cached: true, stale: true };
+    }
+    throw err;
   }
-
-  const html = await response.text();
-  const items = parseIpoRows(html);
-
-  if (items.length === 0) {
-    throw new Error('InvestorGain returned 0 IPO rows');
-  }
-
-  cachedPayload = {
-    items,
-    fetchedAt: new Date().toISOString(),
-    source: 'investorgain.com',
-  };
-  cachedAtMs = now;
-
-  return { ...cachedPayload, cached: false };
 }

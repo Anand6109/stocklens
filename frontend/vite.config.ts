@@ -48,19 +48,7 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '/api/research': {
-        target: 'http://127.0.0.1:5002',
-        changeOrigin: true,
-      },
-      '/api/metrics': {
-        target: 'http://127.0.0.1:5002',
-        changeOrigin: true,
-      },
-      '/api/auth': {
-        target: 'http://127.0.0.1:5002',
-        changeOrigin: true,
-      },
-      '/api/watchlist': {
+      '/api': {
         target: 'http://127.0.0.1:5002',
         changeOrigin: true,
       },
