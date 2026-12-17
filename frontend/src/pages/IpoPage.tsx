@@ -86,6 +86,8 @@ export function IpoPage() {
   const [selectedIpoId, setSelectedIpoId] = React.useState<string | null>(null);
   const [watchlistedIds, setWatchlistedIds] = React.useState<Set<string>>(() => new Set());
   const [lastUpdated, setLastUpdated] = React.useState<string>('--');
+  const [dataSource, setDataSource] = React.useState<string>('investorgain.com');
+  const [isStale, setIsStale] = React.useState(false);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
   const [showGmpInfo, setShowGmpInfo] = React.useState(false);
 
@@ -99,6 +101,8 @@ export function IpoPage() {
           : Promise.resolve(),
       ]);
       setIpos(data.items);
+      if (data.source) setDataSource(data.source);
+      setIsStale(Boolean(data.stale));
       const parsedDate = data.fetchedAt ? new Date(data.fetchedAt) : new Date();
       setLastUpdated(formatTimestamp(parsedDate));
     } catch (err) {
@@ -119,6 +123,8 @@ export function IpoPage() {
       .then((data) => {
         if (!active) return;
         setIpos(data.items);
+        if (data.source) setDataSource(data.source);
+        setIsStale(Boolean(data.stale));
         const parsedDate = data.fetchedAt ? new Date(data.fetchedAt) : new Date();
         setLastUpdated(formatTimestamp(parsedDate));
       })
@@ -656,14 +662,18 @@ export function IpoPage() {
               <p>
                 Disclaimer: Grey Market Premium (GMP) is an unofficial, unregulated indicator and does not guarantee listing performance. Live data sourced from{' '}
                 <a
-                  href="https://www.investorgain.com/report/live-ipo-gmp/331/"
+                  href={
+                    dataSource === 'ipowatch.in'
+                      ? 'https://ipowatch.in/ipo-grey-market-premium-latest-ipo-gmp/'
+                      : 'https://www.investorgain.com/report/ipo-gmp-live/331/'
+                  }
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-foreground-secondary hover:text-foreground underline underline-offset-2"
                 >
-                  InvestorGain
+                  {dataSource === 'ipowatch.in' ? 'IPO Watch' : 'InvestorGain'}
                 </a>
-                .
+                {isStale ? ' (cached)' : ''}.
               </p>
               <button
                 type="button"

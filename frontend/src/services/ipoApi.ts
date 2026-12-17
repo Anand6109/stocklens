@@ -4,6 +4,8 @@ import type { IpoItem } from '@/data/ipos';
 export interface LiveIpoResponse {
   items: IpoItem[];
   fetchedAt: string;
+  source?: string;
+  stale?: boolean;
 }
 
 /**

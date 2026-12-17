@@ -101,8 +101,15 @@ function parseInvestorGainJsonRow(row) {
   if (!name) return null;
 
   const rawCategory = String(row['~IPO_Category'] || row['~ipo_category1'] || '').trim();
-  const board =
-    rawCategory === 'NSE SME' || rawCategory === 'BSE SME' ? rawCategory : 'Mainboard';
+  const upperNameHtml = rawNameHtml.toUpperCase();
+  let board = 'Mainboard';
+  if (upperNameHtml.includes('NSE SME')) {
+    board = 'NSE SME';
+  } else if (upperNameHtml.includes('BSE SME')) {
+    board = 'BSE SME';
+  } else if (rawCategory.toUpperCase().includes('SME') || upperNameHtml.includes('SME')) {
+    board = 'SME';
+  }
 
   const listedMatch = rawNameHtml.match(/L@\s*[\d,.]+(?:\s*\([^)]+\))?/i);
   const listedAt = listedMatch ? listedMatch[0].replace(/\s+/g, ' ').trim() : null;
@@ -179,9 +186,137 @@ async function fetchFromInvestorGainV2() {
   return items;
 }
 
+function mapIpoWatchStatus(label) {
+  const lower = String(label || '').toLowerCase();
+  if (lower.includes('closing')) return { status: 'CT', statusLabel: 'Closing Today' };
+  if (lower.includes('open')) return { status: 'O', statusLabel: 'Open' };
+  if (lower.includes('close')) return { status: 'C', statusLabel: 'Closed' };
+  if (lower.includes('list')) return { status: 'L', statusLabel: 'Listed' };
+  return { status: 'U', statusLabel: 'Upcoming' };
+}
+
+async function fetchFromIpoWatch() {
+  const url = 'https://ipowatch.in/ipo-grey-market-premium-latest-ipo-gmp/';
+  const res = await fetch(url, {
+    headers: {
+      'User-Agent': BROWSER_HEADERS['User-Agent'],
+      Accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+    },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) {
+    throw new Error(`IPO Watch returned HTTP ${res.status}`);
+  }
+  const html = await res.text();
+  const tables = html.match(/<table[\s\S]*?<\/table>/gi) || [];
+  const items = [];
+
+  // Table 0: Current / Upcoming / Open IPOs
+  if (tables[0]) {
+    const rows = tables[0].match(/<tr[\s\S]*?<\/tr>/gi) || [];
+    for (const rowHtml of rows.slice(1)) {
+      const cells = [...rowHtml.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) =>
+        stripTags(m[1]),
+      );
+      if (cells.length < 5) continue;
+      const name = cells[0];
+      if (!name || /no ipos found/i.test(name)) continue;
+
+      const hrefMatch = rowHtml.match(/href="([^"]+)"/i);
+      const priceNums = cells[1].match(/\d+(?:\.\d+)?/g);
+      const price = priceNums ? Number(priceNums[priceNums.length - 1]) : null;
+      const dateParts = cells[2].split(/\s*-\s*/);
+      const open = dateParts[0]?.trim() || '-';
+      const close = dateParts[1]?.trim() || '-';
+      const rawType = cells[3] || '';
+      const board = rawType.includes('NSE SME')
+        ? 'NSE SME'
+        : rawType.includes('BSE SME')
+          ? 'BSE SME'
+          : 'Mainboard';
+      const { status, statusLabel } = mapIpoWatchStatus(cells[4]);
+      const updated = cells[5] || '-';
+
+      items.push({
+        id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+        name,
+        board,
+        status,
+        statusLabel,
+        listedAt: null,
+        sourceUrl: hrefMatch ? `https://ipowatch.in${hrefMatch[1]}` : url,
+        gmp: null,
+        gmpPct: 0,
+        gmpLow: 0,
+        gmpHigh: 0,
+        rating: 1,
+        sub: null,
+        price: price && Number.isFinite(price) ? price : null,
+        sizeCr: null,
+        lot: null,
+        open,
+        close,
+        boa: '-',
+        listing: '-',
+        updated,
+        anchor: false,
+      });
+    }
+  }
+
+  // Table 1: Recently Listed IPOs
+  if (tables[1]) {
+    const rows = tables[1].match(/<tr[\s\S]*?<\/tr>/gi) || [];
+    for (const rowHtml of rows.slice(1)) {
+      const cells = [...rowHtml.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) =>
+        stripTags(m[1]),
+      );
+      if (cells.length < 6) continue;
+      const name = cells[0];
+      if (!name || /no ipos found/i.test(name)) continue;
+
+      const hrefMatch = rowHtml.match(/href="([^"]+)"/i);
+      const price = parseNumber(cells[2]);
+      const listPrice = parseNumber(cells[3]);
+      const returns = cells[5] || '';
+      const listedAt = listPrice !== null ? `L@${listPrice.toFixed(2)} (${returns})` : null;
+
+      items.push({
+        id: `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-listed`,
+        name,
+        board: 'Mainboard',
+        status: 'L',
+        statusLabel: 'Listed',
+        listedAt,
+        sourceUrl: hrefMatch ? `https://ipowatch.in${hrefMatch[1]}` : url,
+        gmp: null,
+        gmpPct: 0,
+        gmpLow: 0,
+        gmpHigh: 0,
+        rating: 1,
+        sub: null,
+        price,
+        sizeCr: null,
+        lot: null,
+        open: '-',
+        close: '-',
+        boa: '-',
+        listing: cells[1] || '-',
+        updated: cells[1] || '-',
+        anchor: false,
+      });
+    }
+  }
+
+  if (items.length === 0) {
+    throw new Error('IPO Watch returned 0 IPO rows');
+  }
+  return items;
+}
+
 /**
- * Fetches live IPO GMP data from InvestorGain v2 API with a 5-minute in-memory cache
- * and stale-if-error fallback so temporary upstream outages do not break the page.
+ * Fetches live IPO GMP data from InvestorGain v2 API, falling back to IPO Watch
+ * and finally stale-if-error cache so temporary upstream outages do not break the page.
  */
 export async function fetchLiveIpoGmp({ forceRefresh = false } = {}) {
   const now = Date.now();
@@ -189,19 +324,30 @@ export async function fetchLiveIpoGmp({ forceRefresh = false } = {}) {
     return { ...cachedPayload, cached: true, stale: false };
   }
 
-  try {
-    const items = await fetchFromInvestorGainV2();
-    cachedPayload = {
-      items,
-      fetchedAt: new Date().toISOString(),
-      source: 'investorgain.com',
-    };
-    cachedAtMs = now;
-    return { ...cachedPayload, cached: false, stale: false };
-  } catch (err) {
-    if (cachedPayload) {
-      return { ...cachedPayload, cached: true, stale: true };
+  const providers = [
+    { source: 'investorgain.com', fetcher: fetchFromInvestorGainV2 },
+    { source: 'ipowatch.in', fetcher: fetchFromIpoWatch },
+  ];
+
+  let lastError = null;
+  for (const provider of providers) {
+    try {
+      const items = await provider.fetcher();
+      cachedPayload = {
+        items,
+        fetchedAt: new Date().toISOString(),
+        source: provider.source,
+      };
+      cachedAtMs = now;
+      return { ...cachedPayload, cached: false, stale: false };
+    } catch (err) {
+      lastError = err;
+      console.warn(`[IPO] ${provider.source} failed:`, err.message);
     }
-    throw err;
   }
+
+  if (cachedPayload) {
+    return { ...cachedPayload, cached: true, stale: true };
+  }
+  throw lastError || new Error('All live IPO providers unavailable');
 }

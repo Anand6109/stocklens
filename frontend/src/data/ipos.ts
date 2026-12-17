@@ -7,7 +7,7 @@ export type IpoSortKey = 'name' | 'gmp' | 'rating' | 'sub' | 'price' | 'size' | 
 export interface IpoItem {
   id: string;
   name: string;
-  board: 'Mainboard' | 'NSE SME' | 'BSE SME';
+  board: 'Mainboard' | 'NSE SME' | 'BSE SME' | 'SME';
   status: IpoStatus;
   statusLabel: string;
   gmp: number | null;
