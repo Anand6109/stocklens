@@ -1,5 +1,6 @@
 const INVESTORGAIN_PAGE_URL = 'https://www.investorgain.com/report/ipo-gmp-live/331/';
 const CACHE_TTL_MS = 5 * 60 * 1000;
+const SUBSCRIPTION_CACHE_TTL_MS = 30 * 1000;
 
 const BROWSER_HEADERS = {
   'User-Agent':
@@ -570,7 +571,7 @@ export async function fetchIpoSubscription({
   const now = Date.now();
 
   const cached = subscriptionCache.get(cacheKey);
-  if (!forceRefresh && cached && now - cached.atMs < CACHE_TTL_MS) {
+  if (!forceRefresh && cached && now - cached.atMs < SUBSCRIPTION_CACHE_TTL_MS) {
     return { ...cached.payload, cached: true };
   }
 
@@ -587,9 +588,17 @@ export async function fetchIpoSubscription({
       });
       if (res.ok) {
         const json = await res.json();
-        const latest = Array.isArray(json?.data?.ipoBiddingData)
-          ? json.data.ipoBiddingData[0]
-          : null;
+        const biddingList = Array.isArray(json?.data?.ipoBiddingData)
+          ? json.data.ipoBiddingData
+          : [];
+        const latest =
+          biddingList.length > 0
+            ? biddingList.reduce((acc, item) => {
+                const itemScore = Number(item?.Seq ?? 0) * 1e9 + Number(item?.id ?? 0);
+                const accScore = Number(acc?.Seq ?? 0) * 1e9 + Number(acc?.id ?? 0);
+                return itemScore >= accScore ? item : acc;
+              })
+            : null;
 
         if (latest) {
           bidDate = stripTags(latest.bid_date || '').trim() || null;

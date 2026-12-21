@@ -100,10 +100,12 @@ export async function fetchIpoGmpHistory(
 export async function fetchIpoSubscription(
   ipo: Pick<IpoItem, 'id' | 'sourceUrl' | 'lot'>,
   signal?: AbortSignal,
+  forceRefresh = true,
 ): Promise<IpoSubscriptionResponse> {
   const params = new URLSearchParams({ id: ipo.id });
   if (ipo.sourceUrl) params.set('sourceUrl', ipo.sourceUrl);
   if (ipo.lot !== null) params.set('lot', String(ipo.lot));
+  if (forceRefresh) params.set('refresh', 'true');
 
   const response = await fetch(apiUrl(`/api/ipos/subscription?${params.toString()}`), {
     signal,

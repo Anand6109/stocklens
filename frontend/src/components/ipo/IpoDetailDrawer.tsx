@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Bookmark, BookmarkCheck, ExternalLink, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { Bookmark, BookmarkCheck, ExternalLink, RefreshCw, TrendingDown, TrendingUp, X } from 'lucide-react';
 import {
   formatInr,
   getIpoRecommendation,
@@ -85,6 +85,7 @@ export function IpoDetailDrawer({
     fetchIpoSubscription(
       { id: ipo.id, sourceUrl: ipo.sourceUrl, lot: ipo.lot },
       controller.signal,
+      true,
     )
       .then((res) => {
         setSubData(res);
@@ -101,6 +102,26 @@ export function IpoDetailDrawer({
 
     return () => controller.abort();
   }, [ipo]);
+
+  const handleRefreshSubscription = () => {
+    if (!ipo || subLoading) return;
+    setSubLoading(true);
+    setSubError(null);
+    fetchIpoSubscription(
+      { id: ipo.id, sourceUrl: ipo.sourceUrl, lot: ipo.lot },
+      undefined,
+      true,
+    )
+      .then((res) => {
+        setSubData(res);
+      })
+      .catch((err) => {
+        setSubError(err instanceof Error ? err.message : 'Unable to load subscription data');
+      })
+      .finally(() => {
+        setSubLoading(false);
+      });
+  };
 
   if (!ipo) return null;
 
@@ -412,14 +433,32 @@ export function IpoDetailDrawer({
           {/* Subscription Rate Data Table (Below IPO Timeline) */}
           <section aria-label="IPO subscription breakdown">
             <div className="flex items-center justify-between gap-2 mb-3">
-              <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Subscription Rate
-              </h3>
-              {subData?.bidDate && (
-                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                  {subData.bidDate}
+              <div className="flex items-center gap-2">
+                <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  Subscription Rate
+                </h3>
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-400 text-[10px] font-medium">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Live
                 </span>
-              )}
+              </div>
+              <div className="flex items-center gap-2">
+                {subData?.bidDate && (
+                  <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                    {subData.bidDate}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={handleRefreshSubscription}
+                  disabled={subLoading}
+                  aria-label="Refresh live subscription rate"
+                  title="Refresh live subscription rate"
+                  className="p-1 rounded border border-border bg-background text-muted-foreground hover:text-foreground hover:bg-surface-elevated disabled:opacity-50 transition-colors"
+                >
+                  <RefreshCw className={`w-3 h-3 ${subLoading ? 'animate-spin text-violet-500' : ''}`} />
+                </button>
+              </div>
             </div>
 
             <div className="w-full rounded-xl border border-border bg-background overflow-hidden">
