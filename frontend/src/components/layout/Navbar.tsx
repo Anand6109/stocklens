@@ -30,7 +30,7 @@ export function Navbar() {
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [theme, setTheme] = React.useState<'dark' | 'light'>(() => {
     const saved = localStorage.getItem('sl_theme');
-    return saved === 'light' ? 'light' : 'dark';
+    return saved === 'dark' ? 'dark' : 'light';
   });
   const menuRef = React.useRef<HTMLDivElement>(null);
 
