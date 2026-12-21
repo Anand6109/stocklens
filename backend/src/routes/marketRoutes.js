@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import { researchCompany } from '../services/researchService.js';
 import { fetchLiveFinancialMetrics, fetchStockChart } from '../services/metricsService.js';
-import { fetchIpoGmpHistory, fetchLiveIpoGmp } from '../services/ipoService.js';
+import {
+  fetchIpoGmpHistory,
+  fetchIpoSubscription,
+  fetchLiveIpoGmp,
+} from '../services/ipoService.js';
 
 const router = Router();
 
@@ -116,6 +120,38 @@ router.get('/api/ipos/history', async (req, res) => {
     console.error('Error fetching IPO GMP history:', error);
     return res.status(502).json({
       error: 'Daily GMP history is temporarily unavailable',
+      detail: error.message,
+    });
+  }
+});
+
+/**
+ * GET /api/ipos/subscription?id=...&sourceUrl=...&lot=...
+ * Fetches live category-wise subscription breakdown for a single IPO.
+ */
+router.get('/api/ipos/subscription', async (req, res) => {
+  const id = String(req.query.id || '').trim();
+  const sourceUrl = String(req.query.sourceUrl || '').trim();
+  const rawLot = Number(req.query.lot);
+  const lot = Number.isFinite(rawLot) && rawLot > 0 ? rawLot : null;
+  const forceRefresh = req.query.refresh === 'true';
+
+  if (!id && !sourceUrl) {
+    return res.status(400).json({ error: 'IPO id is required' });
+  }
+
+  try {
+    const data = await fetchIpoSubscription({
+      id,
+      sourceUrl,
+      lot,
+      forceRefresh,
+    });
+    return res.json(data);
+  } catch (error) {
+    console.error('Error fetching IPO subscription:', error);
+    return res.status(502).json({
+      error: 'Subscription breakdown is temporarily unavailable',
       detail: error.message,
     });
   }

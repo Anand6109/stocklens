@@ -81,6 +81,18 @@ describe('StockLens Backend API', () => {
     }
   });
 
+  it('GET /api/ipos/subscription validates required id and returns structured response', async () => {
+    const missing = await requestJson('/api/ipos/subscription');
+    assert.equal(missing.status, 400);
+    assert.equal(missing.body.error, 'IPO id is required');
+
+    const withId = await requestJson('/api/ipos/subscription?id=sample-ipo-1&lot=100');
+    assert.ok(withId.status === 200 || withId.status === 502);
+    if (withId.status === 200) {
+      assert.ok(Array.isArray(withId.body.rows));
+    }
+  });
+
   it('POST /api/auth/register validates required fields and password length', async () => {
     const missing = await requestJson('/api/auth/register', {
       method: 'POST',

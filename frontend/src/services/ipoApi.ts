@@ -25,6 +25,26 @@ export interface IpoGmpHistoryResponse {
   cached?: boolean;
 }
 
+export interface SubscriptionCategoryRow {
+  key: string;
+  label: string;
+  subscription: number;
+  shares: number;
+  lots: number | null;
+  pctOfTotal: number;
+  isSubRow: boolean;
+}
+
+export interface IpoSubscriptionResponse {
+  id: string;
+  bidDate: string | null;
+  rows: SubscriptionCategoryRow[];
+  overall: SubscriptionCategoryRow | null;
+  fetchedAt: string;
+  source?: string;
+  cached?: boolean;
+}
+
 /**
  * Fetches live IPO GMP data from the StockLens backend (/api/ipos).
  */
@@ -72,4 +92,32 @@ export async function fetchIpoGmpHistory(
   }
 
   return (await response.json()) as IpoGmpHistoryResponse;
+}
+
+/**
+ * Fetches live category-wise IPO subscription breakdown (/api/ipos/subscription).
+ */
+export async function fetchIpoSubscription(
+  ipo: Pick<IpoItem, 'id' | 'sourceUrl' | 'lot'>,
+  signal?: AbortSignal,
+): Promise<IpoSubscriptionResponse> {
+  const params = new URLSearchParams({ id: ipo.id });
+  if (ipo.sourceUrl) params.set('sourceUrl', ipo.sourceUrl);
+  if (ipo.lot !== null) params.set('lot', String(ipo.lot));
+
+  const response = await fetch(apiUrl(`/api/ipos/subscription?${params.toString()}`), {
+    signal,
+  });
+  if (!response.ok) {
+    let message = `Failed to load subscription data (HTTP ${response.status})`;
+    try {
+      const errBody = (await response.json()) as { error?: string };
+      if (errBody.error) message = errBody.error;
+    } catch {
+      // Keep default HTTP error message
+    }
+    throw new Error(message);
+  }
+
+  return (await response.json()) as IpoSubscriptionResponse;
 }

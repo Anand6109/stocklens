@@ -20,6 +20,7 @@ const STATUS_LABELS = {
 let cachedPayload = null;
 let cachedAtMs = 0;
 const historyCache = new Map();
+const subscriptionCache = new Map();
 
 function decodeCfEmail(hex) {
   if (!hex || hex.length < 4) return '';
@@ -549,6 +550,117 @@ export async function fetchIpoGmpHistory({
 
   if (items.length > 0 && cacheKey) {
     historyCache.set(cacheKey, { payload, atMs: now });
+  }
+
+  return { ...payload, cached: false };
+}
+
+/**
+ * Fetches live category-wise IPO subscription breakdown (QIB, NII, S-NII, B-NII, RII, Overall)
+ * from InvestorGain v2 subscription API.
+ */
+export async function fetchIpoSubscription({
+  id,
+  sourceUrl,
+  lot = null,
+  forceRefresh = false,
+} = {}) {
+  const numericId = extractNumericIpoId(id, sourceUrl);
+  const cacheKey = `${numericId || id || sourceUrl}:${lot || ''}`;
+  const now = Date.now();
+
+  const cached = subscriptionCache.get(cacheKey);
+  if (!forceRefresh && cached && now - cached.atMs < CACHE_TTL_MS) {
+    return { ...cached.payload, cached: true };
+  }
+
+  let rows = [];
+  let overall = null;
+  let bidDate = null;
+
+  if (numericId) {
+    try {
+      const apiUrl = `https://webnodejs.investorgain.com/cloud/v2/ipo/ipo-subscription-read/${numericId}`;
+      const res = await fetch(apiUrl, {
+        headers: BROWSER_HEADERS,
+        signal: AbortSignal.timeout(9000),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        const latest = Array.isArray(json?.data?.ipoBiddingData)
+          ? json.data.ipoBiddingData[0]
+          : null;
+
+        if (latest) {
+          bidDate = stripTags(latest.bid_date || '').trim() || null;
+          const totalOffered = parseNumber(latest.total_offered) ?? 0;
+          const totalSub = parseNumber(latest.total) ?? 0;
+          const validLot = lot && lot > 0 ? lot : null;
+
+          const makeEntry = (key, label, subVal, offeredVal, isSubRow = false) => {
+            const shares = parseNumber(offeredVal) ?? 0;
+            const subscription = parseNumber(subVal) ?? 0;
+            const lots = validLot && shares > 0 ? Math.round(shares / validLot) : null;
+            const pctOfTotal =
+              totalOffered > 0 ? Number(((shares / totalOffered) * 100).toFixed(1)) : 0;
+            return {
+              key,
+              label,
+              subscription,
+              shares,
+              lots,
+              pctOfTotal,
+              isSubRow,
+            };
+          };
+
+          const candidateRows = [
+            makeEntry('qib', 'QIB', latest.qib, latest.qib_offered),
+            makeEntry('nii', 'NII', latest.nii, latest.nii_offered),
+            makeEntry('snii', 'S-NII (≤ 10L)', latest.nii_small, latest.nii_offered_small, true),
+            makeEntry('bnii', 'B-NII (> ₹10L)', latest.nii_big, latest.nii_offered_big, true),
+            makeEntry('rii', 'RII', latest.rii, latest.rii_offered),
+            makeEntry('emp', 'Employee', latest.emp, latest.emp_offered),
+            makeEntry('sh', 'Shareholder', latest.shareholder, latest.shareholder_offered),
+            makeEntry('other', 'Others', latest.other, latest.other_offered),
+          ];
+
+          rows = candidateRows.filter((entry) => {
+            if (entry.key === 'emp' || entry.key === 'sh' || entry.key === 'other') {
+              return entry.shares > 0 || entry.subscription > 0;
+            }
+            return true;
+          });
+
+          if (totalOffered > 0 || totalSub > 0) {
+            overall = {
+              key: 'overall',
+              label: 'Overall',
+              subscription: totalSub,
+              shares: totalOffered,
+              lots: validLot && totalOffered > 0 ? Math.round(totalOffered / validLot) : null,
+              pctOfTotal: 100,
+              isSubRow: false,
+            };
+          }
+        }
+      }
+    } catch (err) {
+      console.warn(`[IPO Subscription] InvestorGain failed for ${numericId}:`, err.message);
+    }
+  }
+
+  const payload = {
+    id: id || numericId || '',
+    bidDate,
+    rows,
+    overall,
+    fetchedAt: new Date().toISOString(),
+    source: 'investorgain.com',
+  };
+
+  if (rows.length > 0 && cacheKey) {
+    subscriptionCache.set(cacheKey, { payload, atMs: now });
   }
 
   return { ...payload, cached: false };

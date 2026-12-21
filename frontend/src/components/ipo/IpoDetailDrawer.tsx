@@ -6,7 +6,12 @@ import {
   getStatusBadgeClass,
   type IpoItem,
 } from '@/data/ipos';
-import { fetchIpoGmpHistory, type DailyGmpItem } from '@/services/ipoApi';
+import {
+  fetchIpoGmpHistory,
+  fetchIpoSubscription,
+  type DailyGmpItem,
+  type IpoSubscriptionResponse,
+} from '@/services/ipoApi';
 import { FireRating } from './FireRating';
 
 interface IpoDetailDrawerProps {
@@ -26,6 +31,9 @@ export function IpoDetailDrawer({
   const [dailyRows, setDailyRows] = React.useState<DailyGmpItem[]>([]);
   const [historyLoading, setHistoryLoading] = React.useState(false);
   const [historyError, setHistoryError] = React.useState<string | null>(null);
+  const [subData, setSubData] = React.useState<IpoSubscriptionResponse | null>(null);
+  const [subLoading, setSubLoading] = React.useState(false);
+  const [subError, setSubError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (!ipo) return;
@@ -43,6 +51,9 @@ export function IpoDetailDrawer({
       setDailyRows([]);
       setHistoryError(null);
       setHistoryLoading(false);
+      setSubData(null);
+      setSubError(null);
+      setSubLoading(false);
       return;
     }
 
@@ -50,6 +61,9 @@ export function IpoDetailDrawer({
     setHistoryLoading(true);
     setHistoryError(null);
     setDailyRows([]);
+    setSubLoading(true);
+    setSubError(null);
+    setSubData(null);
 
     fetchIpoGmpHistory(
       { id: ipo.id, sourceUrl: ipo.sourceUrl, price: ipo.price },
@@ -65,6 +79,23 @@ export function IpoDetailDrawer({
       .finally(() => {
         if (!controller.signal.aborted) {
           setHistoryLoading(false);
+        }
+      });
+
+    fetchIpoSubscription(
+      { id: ipo.id, sourceUrl: ipo.sourceUrl, lot: ipo.lot },
+      controller.signal,
+    )
+      .then((res) => {
+        setSubData(res);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setSubError(err instanceof Error ? err.message : 'Unable to load subscription data');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setSubLoading(false);
         }
       });
 
@@ -367,7 +398,7 @@ export function IpoDetailDrawer({
                   <span
                     className={`font-mono text-sm tabular-nums ${
                       row.highlight
-                        ? 'text-violet-400 font-medium'
+                        ? 'text-violet-600 dark:text-violet-400 font-medium'
                         : 'text-foreground'
                     }`}
                   >
@@ -375,6 +406,191 @@ export function IpoDetailDrawer({
                   </span>
                 </div>
               ))}
+            </div>
+          </section>
+
+          {/* Subscription Rate Data Table (Below IPO Timeline) */}
+          <section aria-label="IPO subscription breakdown">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                Subscription Rate
+              </h3>
+              {subData?.bidDate && (
+                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                  {subData.bidDate}
+                </span>
+              )}
+            </div>
+
+            <div className="w-full rounded-xl border border-border bg-background overflow-hidden">
+              <div className="w-full overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead className="bg-surface-elevated border-b border-border">
+                    <tr>
+                      <th
+                        scope="col"
+                        className="px-3 py-2 text-xs font-medium text-muted-foreground whitespace-nowrap"
+                      >
+                        Category
+                      </th>
+                      <th
+                        scope="col"
+                        className="px-3 py-2 text-xs font-medium text-muted-foreground text-right whitespace-nowrap"
+                      >
+                        Subscription
+                      </th>
+                      <th
+                        scope="col"
+                        className="px-3 py-2 text-xs font-medium text-muted-foreground text-right whitespace-nowrap"
+                      >
+                        Shares
+                      </th>
+                      <th
+                        scope="col"
+                        className="px-3 py-2 text-xs font-medium text-muted-foreground text-right whitespace-nowrap"
+                      >
+                        Lots
+                      </th>
+                      <th
+                        scope="col"
+                        className="px-3 py-2 text-xs font-medium text-muted-foreground text-right whitespace-nowrap"
+                      >
+                        % of Total
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border bg-background">
+                    {subLoading ? (
+                      Array.from({ length: 5 }).map((_, idx) => (
+                        <tr key={idx} className="animate-pulse">
+                          <td className="px-3 py-2.5"><div className="h-3.5 w-20 rounded bg-surface-elevated" /></td>
+                          <td className="px-3 py-2.5"><div className="h-3.5 w-24 ml-auto rounded bg-surface-elevated" /></td>
+                          <td className="px-3 py-2.5"><div className="h-3.5 w-16 ml-auto rounded bg-surface-elevated" /></td>
+                          <td className="px-3 py-2.5"><div className="h-3.5 w-14 ml-auto rounded bg-surface-elevated" /></td>
+                          <td className="px-3 py-2.5"><div className="h-3.5 w-10 ml-auto rounded bg-surface-elevated" /></td>
+                        </tr>
+                      ))
+                    ) : subError ? (
+                      <tr>
+                        <td colSpan={5} className="px-3 py-4 text-center text-xs text-muted-foreground">
+                          {subError}
+                        </td>
+                      </tr>
+                    ) : !subData || subData.rows.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-3 py-4 text-center text-xs text-muted-foreground">
+                          Category-wise subscription data is not available for this IPO yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      subData.rows.map((row) => {
+                        const pctBar = Math.min(100, Math.max(row.subscription > 0 ? 6 : 0, row.subscription * 100));
+                        const barColor =
+                          row.key === 'rii'
+                            ? 'bg-emerald-600 dark:bg-emerald-400'
+                            : row.key === 'qib'
+                              ? 'bg-indigo-600 dark:bg-indigo-400'
+                              : 'bg-violet-600 dark:bg-violet-500';
+                        const textColor =
+                          row.key === 'rii'
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : row.key === 'qib'
+                              ? 'text-indigo-700 dark:text-indigo-400'
+                              : 'text-violet-700 dark:text-violet-400';
+
+                        return (
+                          <tr
+                            key={row.key}
+                            className={`hover:bg-surface transition-colors duration-150 ${
+                              row.isSubRow ? 'bg-surface/60' : ''
+                            }`}
+                          >
+                            <td
+                              className={`py-2 pr-3 whitespace-nowrap ${
+                                row.isSubRow
+                                  ? 'pl-6 text-xs text-foreground-secondary'
+                                  : 'pl-3 text-xs font-medium text-foreground'
+                              }`}
+                            >
+                              {row.label}
+                            </td>
+                            <td className="px-3 py-2 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center justify-end gap-2">
+                                <div
+                                  className="w-14 h-1.5 rounded-full bg-surface-elevated overflow-hidden"
+                                  aria-hidden="true"
+                                >
+                                  <div
+                                    className={`h-full rounded-full ${barColor}`}
+                                    style={{ width: `${pctBar}%` }}
+                                  />
+                                </div>
+                                <span className={`font-mono text-xs tabular-nums ${textColor}`}>
+                                  {row.subscription.toFixed(2)}x
+                                </span>
+                              </div>
+                            </td>
+                            <td className="px-3 py-2 font-mono text-xs text-foreground text-right tabular-nums whitespace-nowrap">
+                              {row.shares > 0 ? formatInr(row.shares) : '-'}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-xs text-foreground-secondary text-right tabular-nums whitespace-nowrap">
+                              {row.lots !== null ? formatInr(row.lots) : '-'}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-xs text-foreground-secondary text-right tabular-nums whitespace-nowrap">
+                              {row.pctOfTotal.toFixed(1)}%
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                  {!subLoading && !subError && subData?.overall && (
+                    <tfoot className="bg-surface-elevated border-t border-border">
+                      <tr>
+                        <th
+                          scope="row"
+                          className="px-3 py-2 font-display text-xs font-semibold text-foreground whitespace-nowrap"
+                        >
+                          {subData.overall.label}
+                        </th>
+                        <td className="px-3 py-2 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-2">
+                            <div
+                              className="w-14 h-1.5 rounded-full bg-muted overflow-hidden"
+                              aria-hidden="true"
+                            >
+                              <div
+                                className="h-full rounded-full bg-emerald-600 dark:bg-emerald-400"
+                                style={{
+                                  width: `${Math.min(
+                                    100,
+                                    Math.max(
+                                      subData.overall.subscription > 0 ? 6 : 0,
+                                      subData.overall.subscription * 100,
+                                    ),
+                                  )}%`,
+                                }}
+                              />
+                            </div>
+                            <span className="font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                              {subData.overall.subscription.toFixed(2)}x
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-3 py-2 font-mono text-xs font-medium text-foreground text-right tabular-nums whitespace-nowrap">
+                          {subData.overall.shares > 0 ? formatInr(subData.overall.shares) : '-'}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-xs font-medium text-foreground text-right tabular-nums whitespace-nowrap">
+                          {subData.overall.lots !== null ? formatInr(subData.overall.lots) : '-'}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-xs font-medium text-foreground text-right tabular-nums whitespace-nowrap">
+                          {subData.overall.pctOfTotal.toFixed(1)}%
+                        </td>
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+              </div>
             </div>
           </section>
 
