@@ -6,6 +6,7 @@ import {
   getStatusBadgeClass,
   type IpoItem,
 } from '@/data/ipos';
+import { fetchIpoGmpHistory, type DailyGmpItem } from '@/services/ipoApi';
 import { FireRating } from './FireRating';
 
 interface IpoDetailDrawerProps {
@@ -15,62 +16,17 @@ interface IpoDetailDrawerProps {
   onClose: () => void;
 }
 
-interface DailyGmpRow {
-  date: string;
-  price: number | null;
-  gmp: number;
-  estListing: number | null;
-  estPct: number;
-  change: number | null;
-}
-
-function buildPreviewDailyGmp(ipo: IpoItem): DailyGmpRow[] {
-  const baseGmp = ipo.gmp ?? 0;
-  const lowGmp = ipo.gmpLow || Math.max(0, baseGmp - 12);
-  const stepOffsets = [0, -4, -8, -6, -12, -14.5];
-  const today = new Date();
-
-  return stepOffsets.map((offset, idx) => {
-    const d = new Date(today);
-    d.setDate(today.getDate() - idx);
-    const dateLabel = d.toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    }).replace(/ /g, '-');
-
-    const gmp = idx === stepOffsets.length - 1
-      ? Math.max(0, lowGmp)
-      : Math.max(0, Math.round((baseGmp + offset) * 100) / 100);
-    const nextOffset = stepOffsets[idx + 1];
-    const prevGmp = nextOffset === undefined
-      ? null
-      : idx + 1 === stepOffsets.length - 1
-        ? Math.max(0, lowGmp)
-        : Math.max(0, Math.round((baseGmp + nextOffset) * 100) / 100);
-
-    const change = prevGmp === null ? null : Math.round((gmp - prevGmp) * 100) / 100;
-    const estListing = ipo.price !== null ? ipo.price + gmp : null;
-    const estPct = ipo.price && ipo.price > 0 ? (gmp / ipo.price) * 100 : 0;
-
-    return {
-      date: dateLabel,
-      price: ipo.price,
-      gmp,
-      estListing,
-      estPct,
-      change,
-    };
-  });
-}
-
-/** Slide-over detail drawer showing GMP range, daily GMP table, issue details, and IPO timeline. */
+/** Slide-over detail drawer showing GMP range, real-time daily GMP history, issue details, and IPO timeline. */
 export function IpoDetailDrawer({
   ipo,
   isWatchlisted,
   onToggleWatchlist,
   onClose,
 }: IpoDetailDrawerProps) {
+  const [dailyRows, setDailyRows] = React.useState<DailyGmpItem[]>([]);
+  const [historyLoading, setHistoryLoading] = React.useState(false);
+  const [historyError, setHistoryError] = React.useState<string | null>(null);
+
   React.useEffect(() => {
     if (!ipo) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -81,6 +37,39 @@ export function IpoDetailDrawer({
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [ipo, onClose]);
+
+  React.useEffect(() => {
+    if (!ipo) {
+      setDailyRows([]);
+      setHistoryError(null);
+      setHistoryLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setHistoryLoading(true);
+    setHistoryError(null);
+    setDailyRows([]);
+
+    fetchIpoGmpHistory(
+      { id: ipo.id, sourceUrl: ipo.sourceUrl, price: ipo.price },
+      controller.signal,
+    )
+      .then((res) => {
+        setDailyRows(res.items ?? []);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setHistoryError(err instanceof Error ? err.message : 'Unable to load daily GMP history');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setHistoryLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [ipo]);
 
   if (!ipo) return null;
 
@@ -94,7 +83,6 @@ export function IpoDetailDrawer({
       ? `₹${formatInr(ipo.price * ipo.lot)}`
       : '-';
   const recommendation = getIpoRecommendation(ipo);
-  const dailyGmpRows = buildPreviewDailyGmp(ipo);
 
   const issueDetails = [
     { label: 'Issue Price', value: ipo.price !== null ? `₹${formatInr(ipo.price)}` : '-' },
@@ -186,7 +174,7 @@ export function IpoDetailDrawer({
             </div>
           </div>
 
-          {/* Everyday GMP Table (UI Preview) */}
+          {/* Everyday GMP Table (Live Data) */}
           <section
             aria-label="Everyday IPO GMP History"
             className="w-full rounded-xl border border-border bg-background overflow-hidden"
@@ -197,7 +185,7 @@ export function IpoDetailDrawer({
                   Everyday GMP
                 </h3>
                 <span className="text-xs text-muted-foreground truncate">
-                  · Preview
+                  · Live History
                 </span>
               </div>
               {ipo.price !== null && (
@@ -244,48 +232,72 @@ export function IpoDetailDrawer({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border bg-background">
-                  {dailyGmpRows.map((row) => (
-                    <tr
-                      key={row.date}
-                      className="hover:bg-surface transition-colors duration-150"
-                    >
-                      <td className="px-3 py-2 font-mono text-xs text-foreground tabular-nums whitespace-nowrap">
-                        {row.date}
-                      </td>
-                      <td className="px-3 py-2 font-mono text-xs text-foreground-secondary text-right tabular-nums whitespace-nowrap">
-                        {row.price !== null ? `₹${formatInr(row.price)}` : '-'}
-                      </td>
-                      <td className="px-3 py-2 font-mono text-xs text-emerald-700 dark:text-emerald-400 text-right tabular-nums whitespace-nowrap">
-                        ₹{row.gmp.toFixed(2)}
-                      </td>
-                      <td className="px-3 py-2 font-mono text-xs text-foreground text-right tabular-nums whitespace-nowrap">
-                        {row.estListing !== null
-                          ? `₹${row.estListing.toFixed(2)} (${row.estPct.toFixed(2)}%)`
-                          : '-'}
-                      </td>
-                      <td className="px-3 py-2 text-right whitespace-nowrap">
-                        {row.change === null ? (
-                          <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                            Base
-                          </span>
-                        ) : row.change > 0 ? (
-                          <span className="inline-flex items-center justify-end gap-0.5 font-mono text-xs text-emerald-700 dark:text-emerald-400 tabular-nums">
-                            <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>+₹{row.change.toFixed(2)}</span>
-                          </span>
-                        ) : row.change < 0 ? (
-                          <span className="inline-flex items-center justify-end gap-0.5 font-mono text-xs text-red-600 dark:text-red-400 tabular-nums">
-                            <TrendingDown className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>-₹{Math.abs(row.change).toFixed(2)}</span>
-                          </span>
-                        ) : (
-                          <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                            ₹0.00
-                          </span>
-                        )}
+                  {historyLoading ? (
+                    Array.from({ length: 4 }).map((_, idx) => (
+                      <tr key={idx} className="animate-pulse">
+                        <td className="px-3 py-2.5"><div className="h-3.5 w-20 rounded bg-surface-elevated" /></td>
+                        <td className="px-3 py-2.5"><div className="h-3.5 w-12 ml-auto rounded bg-surface-elevated" /></td>
+                        <td className="px-3 py-2.5"><div className="h-3.5 w-14 ml-auto rounded bg-surface-elevated" /></td>
+                        <td className="px-3 py-2.5"><div className="h-3.5 w-24 ml-auto rounded bg-surface-elevated" /></td>
+                        <td className="px-3 py-2.5"><div className="h-3.5 w-14 ml-auto rounded bg-surface-elevated" /></td>
+                      </tr>
+                    ))
+                  ) : historyError ? (
+                    <tr>
+                      <td colSpan={5} className="px-3 py-4 text-center text-xs text-muted-foreground">
+                        {historyError}
                       </td>
                     </tr>
-                  ))}
+                  ) : dailyRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-3 py-4 text-center text-xs text-muted-foreground">
+                        Daily GMP history is not available for this IPO yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    dailyRows.map((row) => (
+                      <tr
+                        key={row.date}
+                        className="hover:bg-surface transition-colors duration-150"
+                      >
+                        <td className="px-3 py-2 font-mono text-xs text-foreground tabular-nums whitespace-nowrap">
+                          {row.date}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-xs text-foreground-secondary text-right tabular-nums whitespace-nowrap">
+                          {row.price !== null ? `₹${formatInr(row.price)}` : '-'}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-xs text-emerald-700 dark:text-emerald-400 text-right tabular-nums whitespace-nowrap">
+                          ₹{row.gmp.toFixed(2)}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-xs text-foreground text-right tabular-nums whitespace-nowrap">
+                          {row.estListing !== null
+                            ? `₹${row.estListing.toFixed(2)} (${row.estPct.toFixed(2)}%)`
+                            : '-'}
+                        </td>
+                        <td className="px-3 py-2 text-right whitespace-nowrap">
+                          {row.change === null ? (
+                            <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                              Base
+                            </span>
+                          ) : row.change > 0 ? (
+                            <span className="inline-flex items-center justify-end gap-0.5 font-mono text-xs text-emerald-700 dark:text-emerald-400 tabular-nums">
+                              <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>+₹{row.change.toFixed(2)}</span>
+                            </span>
+                          ) : row.change < 0 ? (
+                            <span className="inline-flex items-center justify-end gap-0.5 font-mono text-xs text-red-600 dark:text-red-400 tabular-nums">
+                              <TrendingDown className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>-₹{Math.abs(row.change).toFixed(2)}</span>
+                            </span>
+                          ) : (
+                            <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                              ₹0.00
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>

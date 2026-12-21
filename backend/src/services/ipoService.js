@@ -19,6 +19,7 @@ const STATUS_LABELS = {
 
 let cachedPayload = null;
 let cachedAtMs = 0;
+const historyCache = new Map();
 
 function decodeCfEmail(hex) {
   if (!hex || hex.length < 4) return '';
@@ -350,4 +351,205 @@ export async function fetchLiveIpoGmp({ forceRefresh = false } = {}) {
     return { ...cachedPayload, cached: true, stale: true };
   }
   throw lastError || new Error('All live IPO providers unavailable');
+}
+
+function extractNumericIpoId(id, sourceUrl) {
+  const fromId = String(id || '').match(/-(\d+)$/);
+  if (fromId) return fromId[1];
+  const fromUrl = String(sourceUrl || '').match(/\/(\d+)\/?(?:\?.*)?$/);
+  if (fromUrl) return fromUrl[1];
+  return null;
+}
+
+function isAllowedSourceUrl(url) {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.protocol === 'https:' &&
+      (parsed.hostname === 'www.investorgain.com' ||
+        parsed.hostname === 'investorgain.com' ||
+        parsed.hostname === 'ipowatch.in' ||
+        parsed.hostname === 'www.ipowatch.in')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function finalizeDailyGmpRows(rawRows, fallbackPrice) {
+  const normalized = rawRows
+    .filter((row) => row.date && row.gmp !== null)
+    .map((row) => {
+      const price = row.price && row.price > 0 ? row.price : fallbackPrice ?? null;
+      const gmp = row.gmp;
+      const estListing =
+        row.estListing && row.estListing > 0 && (!price || row.estListing >= price || gmp < 0)
+          ? row.estListing
+          : price !== null
+            ? Number((price + gmp).toFixed(2))
+            : null;
+      const estPct =
+        row.estPct && row.estPct !== 0
+          ? row.estPct
+          : price && price > 0
+            ? Number(((gmp / price) * 100).toFixed(2))
+            : 0;
+      return {
+        date: row.date,
+        price,
+        gmp,
+        estListing,
+        estPct,
+      };
+    });
+
+  return normalized.map((row, idx) => {
+    const prev = normalized[idx + 1];
+    const change = prev ? Number((row.gmp - prev.gmp).toFixed(2)) : null;
+    return { ...row, change };
+  });
+}
+
+function parseDailyGmpHtmlTable(html, fallbackPrice) {
+  const tables = String(html || '').match(/<table[\s\S]*?<\/table>/gi) || [];
+  for (const table of tables) {
+    if (!/gmp\s*date/i.test(table)) continue;
+
+    const headerCells = (table.match(/<th[^>]*>[\s\S]*?<\/th>/gi) || []).map((th) =>
+      stripTags(th).toLowerCase(),
+    );
+    const dateIdx = headerCells.findIndex((h) => h.includes('date'));
+    const priceIdx = headerCells.findIndex((h) => h.includes('ipo price') || h === 'price');
+    const gmpIdx = headerCells.findIndex((h) => h === 'gmp' || h.startsWith('gmp '));
+    const estIdx = headerCells.findIndex((h) => h.includes('estimated listing') || h.includes('est'));
+
+    const rows = [...table.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)];
+    const parsed = [];
+
+    for (const [, rowHtml] of rows) {
+      const cells = [...rowHtml.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) =>
+        stripTags(m[1]),
+      );
+      if (cells.length < 3) continue;
+
+      const dateRaw = cells[dateIdx >= 0 ? dateIdx : 0] || '';
+      const date = dateRaw.replace(/\s+/g, ' ').trim();
+      if (!date || /date/i.test(date)) continue;
+
+      const price =
+        priceIdx >= 0 ? parseNumber(cells[priceIdx]) : parseNumber(cells[1]);
+      const gmpCell = cells[gmpIdx >= 0 ? gmpIdx : 2] || '';
+      const gmp = parseNumber(gmpCell);
+      if (gmp === null) continue;
+
+      let estListing = null;
+      let estPct = null;
+      if (estIdx >= 0 && cells[estIdx]) {
+        const estText = cells[estIdx];
+        estListing = parseNumber(estText.split('(')[0]);
+        const pctMatch = estText.match(/\((-?\d+(?:\.\d+)?)\s*%\)/);
+        if (pctMatch) estPct = Number(pctMatch[1]);
+      }
+
+      parsed.push({ date, price, gmp, estListing, estPct });
+    }
+
+    if (parsed.length > 0) {
+      return finalizeDailyGmpRows(parsed, fallbackPrice);
+    }
+  }
+  return [];
+}
+
+function parseDailyGmpJsonRows(rows, fallbackPrice) {
+  if (!Array.isArray(rows) || rows.length === 0) return [];
+  const parsed = rows
+    .map((row) => {
+      const date = stripTags(row.gmp_date || row.date || row.gmpDate || '').trim();
+      const gmp = parseNumber(row.gmp ?? row.gmp_value);
+      const price = parseNumber(row.max_ipo_price ?? row.ipo_price ?? row.price);
+      const estListing = parseNumber(row.estimated_listing_price ?? row.est_listing);
+      const estPct = parseNumber(row.gmp_percent_raw ?? row.gmp_percent ?? row.est_pct);
+      return { date, price, gmp, estListing, estPct };
+    })
+    .filter((r) => r.date && r.gmp !== null);
+
+  return finalizeDailyGmpRows(parsed, fallbackPrice);
+}
+
+/**
+ * Fetches day-wise GMP history for a single IPO from InvestorGain,
+ * falling back to parsing the IPO's detail page HTML when needed.
+ */
+export async function fetchIpoGmpHistory({
+  id,
+  sourceUrl,
+  fallbackPrice = null,
+  forceRefresh = false,
+} = {}) {
+  const numericId = extractNumericIpoId(id, sourceUrl);
+  const cacheKey = numericId || id || sourceUrl;
+  const now = Date.now();
+
+  const cached = historyCache.get(cacheKey);
+  if (!forceRefresh && cached && now - cached.atMs < CACHE_TTL_MS) {
+    return { ...cached.payload, cached: true };
+  }
+
+  let items = [];
+  let source = 'investorgain.com';
+
+  if (numericId) {
+    try {
+      const apiUrl = `https://webnodejs.investorgain.com/cloud/v2/ipo/ipo-gmp-read/${numericId}/true`;
+      const res = await fetch(apiUrl, {
+        headers: BROWSER_HEADERS,
+        signal: AbortSignal.timeout(9000),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (Array.isArray(json?.ipoGmpData)) {
+          items = parseDailyGmpJsonRows(json.ipoGmpData, fallbackPrice);
+        }
+        if (items.length === 0 && json?.ipoGmpTable) {
+          items = parseDailyGmpHtmlTable(json.ipoGmpTable, fallbackPrice);
+        }
+      }
+    } catch (err) {
+      console.warn(`[IPO History] InvestorGain JSON failed for ${numericId}:`, err.message);
+    }
+  }
+
+  if (items.length === 0 && isAllowedSourceUrl(sourceUrl)) {
+    try {
+      const res = await fetch(sourceUrl, {
+        headers: {
+          'User-Agent': BROWSER_HEADERS['User-Agent'],
+          Accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+        },
+        signal: AbortSignal.timeout(9000),
+      });
+      if (res.ok) {
+        const html = await res.text();
+        items = parseDailyGmpHtmlTable(html, fallbackPrice);
+        source = new URL(sourceUrl).hostname;
+      }
+    } catch (err) {
+      console.warn(`[IPO History] HTML fallback failed for ${sourceUrl}:`, err.message);
+    }
+  }
+
+  const payload = {
+    id: id || numericId || '',
+    items,
+    fetchedAt: new Date().toISOString(),
+    source,
+  };
+
+  if (items.length > 0 && cacheKey) {
+    historyCache.set(cacheKey, { payload, atMs: now });
+  }
+
+  return { ...payload, cached: false };
 }

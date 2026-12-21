@@ -8,6 +8,23 @@ export interface LiveIpoResponse {
   stale?: boolean;
 }
 
+export interface DailyGmpItem {
+  date: string;
+  price: number | null;
+  gmp: number;
+  estListing: number | null;
+  estPct: number;
+  change: number | null;
+}
+
+export interface IpoGmpHistoryResponse {
+  id: string;
+  items: DailyGmpItem[];
+  fetchedAt: string;
+  source?: string;
+  cached?: boolean;
+}
+
 /**
  * Fetches live IPO GMP data from the StockLens backend (/api/ipos).
  */
@@ -29,4 +46,30 @@ export async function fetchLiveIpoGmp(forceRefresh = false): Promise<LiveIpoResp
   }
 
   return (await response.json()) as LiveIpoResponse;
+}
+
+/**
+ * Fetches real-time day-wise GMP history for a single IPO (/api/ipos/history).
+ */
+export async function fetchIpoGmpHistory(
+  ipo: Pick<IpoItem, 'id' | 'sourceUrl' | 'price'>,
+  signal?: AbortSignal,
+): Promise<IpoGmpHistoryResponse> {
+  const params = new URLSearchParams({ id: ipo.id });
+  if (ipo.sourceUrl) params.set('sourceUrl', ipo.sourceUrl);
+  if (ipo.price !== null) params.set('price', String(ipo.price));
+
+  const response = await fetch(apiUrl(`/api/ipos/history?${params.toString()}`), { signal });
+  if (!response.ok) {
+    let message = `Failed to load daily GMP history (HTTP ${response.status})`;
+    try {
+      const errBody = (await response.json()) as { error?: string };
+      if (errBody.error) message = errBody.error;
+    } catch {
+      // Keep default HTTP error message
+    }
+    throw new Error(message);
+  }
+
+  return (await response.json()) as IpoGmpHistoryResponse;
 }
