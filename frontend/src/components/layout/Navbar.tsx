@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { Bookmark, CreditCard, LogOut } from 'lucide-react';
+import { Bookmark, CreditCard, LogOut, Moon, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth, type AuthUser } from '@/contexts/AuthContext';
 
@@ -28,7 +28,29 @@ export function Navbar() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = React.useState(false);
+  const [theme, setTheme] = React.useState<'dark' | 'light'>(() => {
+    const saved = localStorage.getItem('sl_theme');
+    return saved === 'light' ? 'light' : 'dark';
+  });
   const menuRef = React.useRef<HTMLDivElement>(null);
+
+  const applyThemeToDom = React.useCallback((nextTheme: 'dark' | 'light') => {
+    const root = document.documentElement;
+    root.dataset.theme = nextTheme;
+    root.classList.toggle('dark', nextTheme === 'dark');
+    root.classList.toggle('light', nextTheme === 'light');
+    localStorage.setItem('sl_theme', nextTheme);
+  }, []);
+
+  React.useEffect(() => {
+    applyThemeToDom(theme);
+  }, [theme, applyThemeToDom]);
+
+  const toggleTheme = () => {
+    const nextTheme = theme === 'dark' ? 'light' : 'dark';
+    applyThemeToDom(nextTheme);
+    setTheme(nextTheme);
+  };
   const closeTimerRef = React.useRef<number | null>(null);
 
   const openMenu = () => {
@@ -129,19 +151,40 @@ export function Navbar() {
               to="/ipos"
               className={`inline-flex items-center gap-1.5 transition-colors duration-150 ${
                 pathname.startsWith('/ipos')
-                  ? 'text-violet-400 font-medium'
+                  ? 'text-violet-600 dark:text-violet-400 font-medium'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               <span>IPOs</span>
-              <span className="px-1.5 py-0.5 text-[10px] font-medium rounded-full bg-emerald-500/15 text-emerald-400 leading-none">
+              <span className="px-1.5 py-0.5 text-[10px] font-medium rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-400 leading-none">
                 GMP
               </span>
             </Link>
           </div>
         </div>
 
-        {/* Auth buttons or Profile avatar */}
+        {/* Theme toggle + Auth buttons or Profile avatar */}
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border bg-surface text-xs font-medium text-foreground-secondary hover:text-foreground hover:bg-surface-elevated transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+          >
+            {theme === 'dark' ? (
+              <>
+                <Sun className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                <span className="hidden sm:inline">Light</span>
+              </>
+            ) : (
+              <>
+                <Moon className="w-3.5 h-3.5 text-violet-600" aria-hidden="true" />
+                <span className="hidden sm:inline">Dark</span>
+              </>
+            )}
+          </button>
+
         {user ? (
           <div
             className="relative"
@@ -155,7 +198,7 @@ export function Navbar() {
               aria-label="Open profile menu"
               aria-expanded={menuOpen}
               aria-haspopup="menu"
-              className="w-9 h-9 rounded-full bg-violet-600/20 border border-violet-500/40 text-violet-300 font-display font-semibold text-xs tracking-wide flex items-center justify-center hover:bg-violet-600/30 hover:border-violet-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+              className="w-9 h-9 rounded-full bg-violet-600/15 border border-violet-500/40 text-violet-700 dark:text-violet-300 font-display font-semibold text-xs tracking-wide flex items-center justify-center hover:bg-violet-600/25 hover:border-violet-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
             >
               {getInitials(user)}
             </button>
@@ -164,7 +207,7 @@ export function Navbar() {
               <div className="absolute right-0 top-full pt-2 z-50">
                 <div
                   role="menu"
-                  className="w-56 rounded-xl bg-[#111113] border border-border shadow-2xl py-1.5"
+                  className="w-56 rounded-xl bg-surface border border-border shadow-2xl py-1.5"
                 >
                 <div className="px-3.5 py-2.5 border-b border-border/80">
                   {user.name && (
@@ -182,7 +225,7 @@ export function Navbar() {
                     type="button"
                     role="menuitem"
                     onClick={handleWatchlistClick}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-foreground hover:bg-white/5 transition-colors text-left"
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-foreground hover:bg-surface-elevated transition-colors text-left"
                   >
                     <Bookmark className="w-4 h-4 text-violet-400" aria-hidden="true" />
                     Watchlist
@@ -192,7 +235,7 @@ export function Navbar() {
                     type="button"
                     role="menuitem"
                     onClick={handleSubscriptionClick}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-foreground hover:bg-white/5 transition-colors text-left"
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-foreground hover:bg-surface-elevated transition-colors text-left"
                   >
                     <CreditCard className="w-4 h-4 text-violet-400" aria-hidden="true" />
                     Subscription
@@ -219,6 +262,7 @@ export function Navbar() {
             <Link to="/login">Log in</Link>
           </Button>
         )}
+        </div>
       </nav>
     </motion.header>
   );

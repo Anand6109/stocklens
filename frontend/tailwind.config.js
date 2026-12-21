@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
@@ -8,18 +9,19 @@ export default {
         display: ['"Space Grotesk"', 'system-ui', 'sans-serif'],
       },
       colors: {
-        background: '#09090b',
-        surface: '#111113',
-        border: '#1f1f23',
-        muted: '#3f3f46',
-        'muted-foreground': '#71717a',
-        foreground: '#fafafa',
-        'foreground-secondary': '#a1a1aa',
+        background: 'rgb(var(--color-background) / <alpha-value>)',
+        surface: 'rgb(var(--color-surface) / <alpha-value>)',
+        'surface-elevated': 'rgb(var(--color-surface-elevated) / <alpha-value>)',
+        border: 'rgb(var(--color-border) / <alpha-value>)',
+        muted: 'rgb(var(--color-muted) / <alpha-value>)',
+        'muted-foreground': 'rgb(var(--color-muted-foreground) / <alpha-value>)',
+        foreground: 'rgb(var(--color-foreground) / <alpha-value>)',
+        'foreground-secondary': 'rgb(var(--color-foreground-secondary) / <alpha-value>)',
         violet: {
           400: '#a78bfa',
           500: '#8b5cf6',
           600: '#7c3aed',
-          700: '#6d28d9',
+          700: '#630ed4',
         },
       },
       animation: {
